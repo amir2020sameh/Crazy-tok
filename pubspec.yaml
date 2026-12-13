@@ -1,0 +1,20 @@
+name: tuktuk_game
+description: Crazy Tuk-Tuk - taxi style arcade game with 3D rendered vehicles
+publish_to: 'none'
+version: 4.0.0+4
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.2.3
+  audioplayers: '>=6.1.0 <8.0.0'
+  flutter_tts: ^4.2.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/sprites/
+    - assets/audio/

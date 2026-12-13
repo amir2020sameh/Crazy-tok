@@ -1,0 +1,82 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # رقم البناء بيزيد كل مرة (بيتحسب بالدقايق) - اللعبة بتقارنه عشان تعرف في تحديث
+      - name: Build id
+        run: |
+          echo "BUILD_ID=$(( $(date +%s) / 60 ))" >> $GITHUB_ENV
+          echo "BUILD_DATE=$(date +%Y-%m-%d)" >> $GITHUB_ENV
+
+      # مجلد android بيتولد تلقائي لو مش موجود في الريبو
+      - name: Generate Android project
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --project-name tuktuk_game --org com.crazytuktuk /tmp/scaffold
+            cp -r /tmp/scaffold/android ./android
+          fi
+
+      # أيقونة التوكتوك المصري
+      - name: Install launcher icons
+        run: |
+          if [ -d android_res ]; then
+            cp -r android_res/. android/app/src/main/res/
+          fi
+
+      - name: Set app name
+        run: sed -i 's/android:label="[^"]*"/android:label="كريزي توكتوك"/' android/app/src/main/AndroidManifest.xml
+
+      # صلاحيات + مثبّت التحديثات + كلام السواق (TTS)
+      - name: Patch Android project
+        run: python3 tools/patch_android.py
+
+      # مفتاح توقيع ثابت: عشان التحديث يتثبت فوق النسخة القديمة من غير ما تمسحها
+      - name: Use fixed signing key
+        run: |
+          mkdir -p ~/.android
+          cp signing/debug.keystore ~/.android/debug.keystore
+
+      - run: flutter pub get
+
+      - run: >
+          flutter build apk --release
+          --build-number=${{ env.BUILD_ID }}
+          --build-name=4.0.${{ github.run_number }}
+          --dart-define=BUILD_NUMBER=${{ env.BUILD_ID }}
+          --dart-define=BUILD_DATE=${{ env.BUILD_DATE }}
+          --dart-define=GITHUB_REPO=${{ github.repository }}
+
+      - name: Publish release (زرار التحديث جوه اللعبة بيقرا منه)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk tuktuk-game.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest tuktuk-game.apk --title "Crazy Tuktuk build ${{ env.BUILD_DATE }}" --notes "build=${{ env.BUILD_ID }}" --target "${{ github.sha }}" --latest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuktuk-game-apk
+          path: tuktuk-game.apk
