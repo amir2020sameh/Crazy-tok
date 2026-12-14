@@ -332,3 +332,64 @@ def build_fiat():
 
 BUILDERS = {'bike': build_bicycle, 'moto': build_motorcycle, 'scooter': build_scooter, 'tractor': build_tractor,
             'trailer': build_trailer, 'hatch': build_hatch, 'suv': build_suv, 'fiat': build_fiat}
+
+
+# ============================================================ aircraft (seen from behind, flying away along +Z)
+WHITE_ = rgb('f2f4f7'); NAVY = rgb('1c3d7a'); REDF = rgb('c62828'); GREYM = rgb('7b828a')
+
+
+def build_airliner():
+    P, G = [], []
+    L = 34.0
+    # fuselage: lofted tube (nose at +z)
+    secs = [(-L / 2, 0, 3.2, 0.5, 0.6, 0.25), (-L / 2 + 2.5, 0, 3.4, 2.2, 2.4, 1.0), (-L / 2 + 9, 0, 3.6, 3.7, 3.9, 1.7),
+            (L / 2 - 8, 0, 3.6, 3.8, 3.9, 1.7), (L / 2 - 2, 0, 3.5, 2.6, 2.7, 1.2), (L / 2, 0, 3.4, 0.6, 0.7, 0.3)]
+    P.append(lofted(secs, PAINT, WHITE_, nc=6))
+    P.append(lofted([(-L / 2 + 2.5, 0, 2.2, 2.2, 0.5, 0.1), (L / 2 - 8, 0, 2.0, 3.6, 0.5, 0.1)], PAINT, NAVY, nc=4))   # belly stripe
+    # wings (swept back, root at fuselage)
+    for s in (-1, 1):
+        P.append(rbox(s * 8.0, 2.6, -1.6, 14.0, 0.22, 4.2, PAINT, WHITE_, r=0.08, rz=0.05))
+        P.append(rbox(s * 14.6, 3.1, -4.4, 1.0, 1.6, 1.2, PAINT, NAVY, r=0.1, rz=0.05))          # winglet
+        # engine nacelle
+        P.append(cyl((s * 6.4, 1.7, -3.4), (s * 6.4, 1.7, 1.2), 1.0, METAL, GREYM, n=18))
+        P.append(disc((s * 6.4, 1.7, -3.45), (0, 0, -1), 0.72, MATTE, rgb('1a1a1d'), n=18))
+    # tail: fin + stabilisers
+    P.append(rbox(0, 6.6, -L / 2 + 2.4, 0.35, 5.2, 4.4, PAINT, NAVY, r=0.1, rz=0.06))
+    P.append(rbox(0, 9.0, -L / 2 + 2.8, 0.36, 1.4, 2.6, PAINT, REDF, r=0.1, rz=0.05))
+    for s in (-1, 1):
+        P.append(rbox(s * 3.6, 3.8, -L / 2 + 2.2, 6.6, 0.18, 2.6, PAINT, WHITE_, r=0.06, rz=0.04))
+    # APU exhaust and cockpit hint
+    P.append(disc((0, 3.3, -L / 2 - 0.05), (0, 0, -1), 0.3, MATTE, rgb('222226'), n=12))
+    # landing gear (down)
+    for x in (-1.6, 1.6):
+        P.append(cyl((x, 2.2, 0.5), (x, 0.7, 0.5), 0.12, METAL, MGRAY, n=8))
+        _tire(P, x, 0.55, 0.5, 0.55, 0.40)
+    P.append(cyl((0, 2.2, 11.0), (0, 0.7, 11.0), 0.1, METAL, MGRAY, n=8))
+    _tire(P, 0, 0.45, 11.0, 0.45, 0.30)
+    info = dict(pivot=(0.0, 0.0), width=29.6, center_z=0.0, fill=0.62, cam=dict(dist=52.0, h=30.0, ty=1.5))
+    return P, G, info
+
+
+def build_heli():
+    """Light helicopter (rotors are drawn live in the game). Tail boom points at the camera."""
+    P, G = [], []
+    P.append(ellipsoid((0, 1.5, 0.4), 1.0, 1.0, 1.9, PAINT, WHITE_))                              # cabin
+    P.append(ellipsoid((0, 1.75, 1.9), 0.85, 0.85, 1.1, GLASS, rgb('1c2733')))                      # nose glass (fixed dark)
+    P.append(lofted([(-6.2, 0, 1.95, 0.30, 0.40, 0.1), (-3.6, 0, 1.95, 0.50, 0.62, 0.2), (-1.0, 0, 1.8, 0.90, 1.05, 0.35), (0.2, 0, 1.65, 1.2, 1.3, 0.45)],
+                    PAINT, REDF, nc=5))                                                             # tail boom (tint-like red)
+    P.append(rbox(0, 2.55, -6.1, 0.18, 1.5, 0.9, PAINT, REDF, r=0.05, rz=0.05))                    # tail fin
+    P.append(rbox(0, 1.95, -6.1, 1.5, 0.12, 0.6, PAINT, WHITE_, r=0.04, rz=0.03))                 # stabiliser
+    P.append(cyl((0.25, 2.55, -5.65), (0.25, 2.55, -5.65), 0.02, METAL, MGRAY, n=6))
+    P.append(disc((0.28, 2.55, -6.1), (1, 0, 0), 0.55, MATTE, rgb('232327'), n=14))                 # tail rotor disc (dark)
+    P.append(cyl((0, 2.75, 0.2), (0, 3.25, 0.2), 0.18, METAL, GREYM, n=10))                         # mast
+    P.append(ellipsoid((0, 3.05, -0.5), 0.55, 0.45, 0.95, PAINT, WHITE_))                           # engine cover
+    for s in (-1, 1):                                                                              # skids
+        P.append(cyl((s * 0.95, 0.35, -1.6), (s * 0.95, 0.35, 2.4), 0.07, METAL, GREYM, n=8))
+        P.append(cyl((s * 0.85, 0.40, -0.6), (s * 0.55, 1.0, -0.4), 0.06, METAL, GREYM, n=6))
+        P.append(cyl((s * 0.85, 0.40, 1.5), (s * 0.55, 1.0, 1.3), 0.06, METAL, GREYM, n=6))
+    P.append(rbox(0, 1.1, -0.2, 1.7, 0.5, 2.2, PAINT, NAVY, r=0.1, rz=0.1))                         # belly stripe
+    info = dict(pivot=(0.0, 0.0), width=2.4, center_z=0.0, fill=0.46, cam=dict(dist=30.0, h=4.6, ty=1.7))
+    return P, G, info
+
+
+BUILDERS.update({'airliner': build_airliner, 'heli': build_heli})

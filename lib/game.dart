@@ -39,7 +39,32 @@ const List<double> _kindWeights = [13, 10, 5, 8, 12, 10, 9, 7, 7, 7, 4, 4, 3, 5]
 // الأنواع اللي عليها سواق/راكب (صورهم فيها طبقة السواق وبتتلوّن)
 bool kindHasRider(int k) => k == 5 || k == 9 || k == 10 || k == 11 || k == 12;
 
-enum PropKind { building, palm, tree, stall, minaret, lamp, house }
+enum PropKind { building, palm, tree, stall, minaret, lamp, house, gas, crop, hay, pole, airstrip, helipad }
+
+/// طيارة ركاب أو هليكوبتر بتطير فوق الطريق وبتنزل في المحطات (مهبط / هليبورت)
+class Aircraft {
+  final int kind; // 0 طيارة ركاب، 1 هليكوبتر
+  double z, x, alt;
+  double speed;
+  int phase; // 0 تقرّب وتنزل، 1 بتجري على المهبط، 2 واقفة، 3 بتقلّع، 4 عابرة فوق الطريق
+  double timer = 0;
+  double rotor = 0; // زاوية الريشة
+  double rotorSpeed; // دورة/ثانية
+  final double stationZ, stationX;
+  final double z0, alt0;
+  Aircraft({
+    required this.kind,
+    required this.z,
+    required this.x,
+    required this.alt,
+    required this.speed,
+    required this.phase,
+    this.stationZ = 0,
+    this.stationX = 0,
+    this.rotorSpeed = 0,
+  })  : z0 = z,
+        alt0 = alt;
+}
 
 class Prop {
   final double z, x, w, h;
@@ -323,6 +348,7 @@ class Game {
   int nearMisses = 0;
   bool over = false;
   bool hasPassenger = false;
+  Color paxShirt = const Color(0xFF1E88E5); // لون هدوم الراكب اللي راكب
   Spot? target;
   SpotView? targetView;
   double tripDist = 0;
@@ -333,6 +359,11 @@ class Game {
   double invuln = 0;
   double shake = 0;
   double nextPropZ = 0;
+  double nextStationZ = 9000;
+  double nextAirZ = 38000;
+  double nextFlyBy = 45; // ثواني لحد أول عبور في السما
+  final List<Aircraft> aircraft = [];
+  double lastStationZ = -99999;
   double rpm = 0.15;
   bool paxFemale = false;
   String? speechText;
@@ -379,6 +410,88 @@ class Game {
   void Function(int kind)? onTrafficHorn;
 
   final double speedK, accelK, handlingK, widthK; // مميزات المركبة اللي اخترتها
+  // ---- البنزين والحالة والمحفظة
+  final String modelId;
+  final bool hasEngine; // العجلة من غير موتور
+  late double tankCap; // لتر
+  late double fuel;
+  final double fuelMinutes; // التانك الكامل بيكفي كام دقيقة سواقة
+  double condition; // حالة المركبة % (بتقل مع الخبطات)
+  final double brakeK, armorK, tractionK, suspK, engineK;
+  int cash; // رصيد المحفظة (محفوظ)
+  final Set<String> accessories;
+  final double fuelPrice; // جنيه للتر (حسب المركبة)
+  bool engineDead = false;
+  bool refueling = false;
+  double refuelSpent = 0;
+  double repairHint = 0;
+  double fuelWarnCd = 0;
+  void Function()? onWallet;
+  double get fuelFrac => hasEngine ? (fuel / tankCap).clamp(0.0, 1.0).toDouble() : 1.0;
+  double get condK => 0.72 + 0.28 * (condition / 100).clamp(0.0, 1.0).toDouble();
+  double get surfaceK => surface == Surface.dirt ? 0.80 : (surface == Surface.tile ? 0.92 : 1.0);
+
+  /// واقف جنب محطة بنزين؟ (بنشوف أقرب محطة قدامك أو وراك على نفس الجنب)
+  Prop? get stationNear {
+    if (!hasEngine) return null;
+    for (final p in props) {
+      if (p.kind != PropKind.gas) continue;
+      if ((p.z - playerZ).abs() < 900 && playerX * p.x > 0 && playerX.abs() > 0.6) return p;
+    }
+    return null;
+  }
+
+  bool get canRefuel =>
+      hasEngine && stationNear != null && speed.abs() < baseMax * 0.06 && fuel < tankCap - 0.05;
+
+  /// بيعبّي بنزين (بيتنده كل فريم والزرار مضغوط). بيرجع false لو الفلوس خلصت
+  bool refuelStep(double dt) {
+    if (!canRefuel) return false;
+    final liters = min(tankCap - fuel, tankCap / 6.0 * dt);
+    final cost = liters * fuelPrice;
+    if (cash < cost.ceil()) {
+      _say('معاكش فلوس كفاية للبنزين!', 1.6);
+      return false;
+    }
+    fuel += liters;
+    refuelSpent += cost;
+    if (refuelSpent >= 1) {
+      final whole = refuelSpent.floor();
+      refuelSpent -= whole;
+      cash -= whole;
+      onWallet?.call();
+    }
+    if (fuel > 0.3) engineDead = false;
+    refueling = true;
+    return true;
+  }
+
+  /// بنزين طوارئ (لو خلص في نص الطريق): غالي بس بينقذك
+  void emergencyFuel() {
+    if (!engineDead || !hasEngine) return;
+    final price = 90;
+    if (cash < price) {
+      over = true;
+      _say('مفيش بنزين ولا فلوس.. المشوار خلص', 3);
+      return;
+    }
+    cash -= price;
+    fuel = tankCap * 0.25;
+    engineDead = false;
+    _say('جاب لك بنزين طوارئ -$price جنيه ⛽', 2.5);
+    onWallet?.call();
+  }
+
+  void _damage(double amount) {
+    condition = (condition - amount * armorK).clamp(0.0, 100.0).toDouble();
+    if (condition < 35) repairHint = 4;
+  }
+
+  void _earn(int v) {
+    money += v;
+    cash += v;
+    onWallet?.call();
+  }
   Game(this.driver, this.tukColor,
       {double startTime = 120,
       this.open = false,
@@ -386,7 +499,22 @@ class Game {
       this.speedK = 1.0,
       this.accelK = 1.0,
       this.handlingK = 1.0,
-      this.widthK = 1.0}) {
+      this.widthK = 1.0,
+      this.modelId = 'ape',
+      this.hasEngine = true,
+      double tankLiters = 8,
+      this.fuelMinutes = 8,
+      this.condition = 100,
+      this.brakeK = 1.0,
+      this.armorK = 1.0,
+      this.tractionK = 1.0,
+      this.suspK = 1.0,
+      this.engineK = 1.0,
+      this.cash = 0,
+      this.fuelPrice = 12,
+      this.accessories = const <String>{}}) {
+    tankCap = tankLiters;
+    fuel = tankLiters * 0.85; // بنبدأ بتانك تقريباً مليان
     time = startTime + driver.extraTime * 2;
     _initRoute();
     _spawnProps();
@@ -399,7 +527,7 @@ class Game {
     _updateGuide();
   }
 
-  double get maxSpeed => baseMax * driver.topSpeed * speedK;
+  double get maxSpeed => baseMax * driver.topSpeed * speedK * engineK * condK * surfaceK;
   double get playerZ => pos + playerOffsetZ;
   double get kmh => speed.abs() / baseMax * 90;
   bool get reversing => speed < -60;
@@ -627,6 +755,8 @@ class Game {
   }
 
   District districtSeg(int idx) => pieceAtZ(idx * segLen + 1.0).edge.district;
+  Surface surfaceSeg(int idx) => pieceAtZ(idx * segLen + 1.0).edge.surface;
+  Surface get surface => pieceAtZ(playerZ).edge.surface;
 
   /// الميه على اليمين (+1) أو الشمال (-1) في الكورنيش
   int waterSideSeg(int idx) => _waterSide(pieceAtZ(idx * segLen + 1.0));
@@ -939,6 +1069,9 @@ class Game {
       case District.suburb:
         kind = r < 0.40 ? PropKind.house : (r < 0.65 ? PropKind.palm : (r < 0.90 ? PropKind.tree : (r < 0.95 ? PropKind.building : PropKind.stall)));
         break;
+      case District.farm:
+        kind = r < 0.40 ? PropKind.crop : (r < 0.56 ? PropKind.palm : (r < 0.68 ? PropKind.tree : (r < 0.76 ? PropKind.hay : (r < 0.88 ? PropKind.house : PropKind.pole))));
+        break;
     }
     switch (kind) {
       case PropKind.building:
@@ -979,6 +1112,17 @@ class Game {
         return Prop(z: z, x: side * (3.0 + rnd.nextDouble() * 0.8), w: 0.38, h: 3.8 + rnd.nextDouble() * 1.4, kind: kind, color: const Color(0xFFE8DCC0), color2: const Color(0xFF2E7D32), seed: seed);
       case PropKind.lamp:
         return Prop(z: z, x: side * 1.33, w: 0.12, h: 1.1, kind: kind, color: base, color2: base, seed: seed);
+      case PropKind.crop:
+        return Prop(z: z, x: side * (1.5 + rnd.nextDouble() * 1.6), w: 1.1 + rnd.nextDouble() * 0.8, h: 0.55 + rnd.nextDouble() * 0.4, kind: kind, color: const Color(0xFF558B2F), color2: const Color(0xFFF9A825), seed: seed);
+      case PropKind.hay:
+        return Prop(z: z, x: side * (1.8 + rnd.nextDouble() * 1.4), w: 0.8, h: 0.6, kind: kind, color: const Color(0xFFE0B341), color2: const Color(0xFFC49A2B), seed: seed);
+      case PropKind.pole:
+        return Prop(z: z, x: side * 1.45, w: 0.14, h: 2.2, kind: kind, color: const Color(0xFF6D4C41), color2: const Color(0xFF3E2723), seed: seed);
+      case PropKind.airstrip:
+      case PropKind.helipad:
+        return Prop(z: z, x: side * 5.0, w: 1.0, h: 0.2, kind: kind, color: const Color(0xFF6B6F73), color2: const Color(0xFFFFFFFF), seed: seed);
+      case PropKind.gas:
+        return Prop(z: z, x: side * 2.0, w: 1.7, h: 1.05, kind: kind, color: const Color(0xFFD32F2F), color2: const Color(0xFFFFFFFF), seed: seed);
       case PropKind.house:
         {
           final w = 0.9 + rnd.nextDouble() * 0.5;
@@ -1002,8 +1146,50 @@ class Game {
         final prop = _makeProp(z, side, p);
         if (prop != null) props.add(prop);
       }
-      final gap = d == District.downtown ? 1000.0 : (d == District.suburb ? 1700.0 : 1300.0);
+      final gap = d == District.downtown ? 1000.0 : (d == District.suburb || d == District.farm ? 1700.0 : 1300.0);
       nextPropZ += gap + rnd.nextDouble() * 800;
+    }
+    // محطات البنزين (كل فترة على جنب الطريق)
+    while (nextStationZ < limit) {
+      final sz = nextStationZ;
+      final sp = pieceAtZ(sz);
+      final sSide = rnd.nextBool() ? 1.0 : -1.0;
+      lastStationZ = sz;
+      if (!_blockedByJunction(sz, sSide) && _waterSide(sp).toDouble() != sSide) {
+        props.removeWhere((pr) => pr.x * sSide > 0 && (pr.z - sz).abs() < 900);
+        props.add(Prop(z: sz, x: sSide * 2.0, w: 1.7 * worldK, h: 1.05 * worldK, kind: PropKind.gas, color: const Color(0xFFD32F2F), color2: const Color(0xFFFFFFFF), seed: rnd.nextInt(1000)));
+      }
+      nextStationZ += 15000 + rnd.nextDouble() * 9000;
+    }
+    // مهابط الطيارات والهليكوبتر (بعيد عن الشارع) + طيارة بتنزل عليها
+    while (nextAirZ < limit) {
+      final az = nextAirZ;
+      final aSide = rnd.nextBool() ? 1.0 : -1.0;
+      final isStrip = rnd.nextDouble() < 0.5;
+      final clear = !_blockedByJunction(az, aSide) && !_blockedByJunction(az + 4500, aSide) && !_blockedByJunction(az + 9000, aSide) &&
+          _waterSide(pieceAtZ(az)).toDouble() != aSide;
+      if (clear && az > playerZ + 12000) {
+        final sx = aSide * (isStrip ? 6.0 : 3.6);
+        props.removeWhere((pr) => pr.x * aSide > 0 && pr.z > az - 600 && pr.z < az + (isStrip ? 10000 : 1500) && pr.x.abs() > 2.2);
+        props.add(Prop(
+            z: az,
+            x: sx,
+            w: isStrip ? 2.4 : 1.3,
+            h: isStrip ? 0.4 : 0.3,
+            bd: isStrip ? 9500 : 0,
+            kind: isStrip ? PropKind.airstrip : PropKind.helipad,
+            color: const Color(0xFF5C6166),
+            color2: const Color(0xFFFFFFFF),
+            seed: rnd.nextInt(1000)));
+        if (aircraft.length < 3) {
+          if (isStrip) {
+            aircraft.add(Aircraft(kind: 0, z: az - 27000, x: sx, alt: 4200, speed: 5400, phase: 0, stationZ: az, stationX: sx));
+          } else {
+            aircraft.add(Aircraft(kind: 1, z: az - 22000, x: sx, alt: 1100, speed: 3800, phase: 0, stationZ: az, stationX: sx, rotorSpeed: 14));
+          }
+        }
+      }
+      nextAirZ += 42000 + rnd.nextDouble() * 38000;
     }
     props.removeWhere((pr) => pr.z < pos - 6000);
   }
@@ -1058,6 +1244,78 @@ class Game {
     }
   }
 
+  void _updateAircraft(double dt) {
+    // عبور طيارة/هليكوبتر فوق الطريق كل فترة
+    nextFlyBy -= dt;
+    if (nextFlyBy <= 0) {
+      nextFlyBy = 55 + rnd.nextDouble() * 60;
+      if (aircraft.where((a) => a.phase == 4).isEmpty) {
+        if (rnd.nextBool()) {
+          aircraft.add(Aircraft(kind: 0, z: playerZ - 4000, x: 0, alt: 7000, speed: 9200, phase: 4));
+        } else {
+          aircraft.add(Aircraft(kind: 1, z: playerZ - 3000, x: (rnd.nextDouble() - 0.5) * 0.8, alt: 700, speed: 6600, phase: 4, rotorSpeed: 16));
+        }
+      }
+    }
+    for (final a in aircraft) {
+      a.rotor += a.rotorSpeed * dt * 2 * pi;
+      switch (a.phase) {
+        case 4: // عبور
+          a.z += a.speed * dt;
+          break;
+        case 0: // تقرّب وتنزل بزاوية هبوط هادية
+          {
+            final zt = a.stationZ + (a.kind == 0 ? 1400 : 0);
+            a.z += a.speed * dt;
+            final f = ((zt - a.z) / (zt - a.z0)).clamp(0.0, 1.0).toDouble();
+            a.alt = a.alt0 * f;
+            if (a.kind == 1) a.x += (a.stationX - a.x) * min(1.0, dt * 0.6);
+            if (a.kind == 1) a.speed = 800 + 3000 * f;
+            if (a.z >= zt || f <= 0) {
+              a.alt = 0;
+              a.phase = a.kind == 0 ? 1 : 2;
+              a.timer = a.kind == 0 ? 0 : 14;
+              if (a.kind == 0) {
+                a.speed = max(a.speed, 3600);
+              } else {
+                a.speed = 0;
+                a.z = zt;
+              }
+            }
+          }
+          break;
+        case 1: // جري على المهبط لحد ما توقف
+          a.z += a.speed * dt;
+          a.speed = max(0.0, a.speed - 760 * dt);
+          if (a.speed <= 0) {
+            a.phase = 2;
+            a.timer = 16;
+          }
+          break;
+        case 2: // واقفة (والريشة بتهدا)
+          a.timer -= dt;
+          if (a.kind == 1) a.rotorSpeed = max(2.0, a.rotorSpeed - 3 * dt);
+          if (a.timer <= 0) {
+            a.phase = 3;
+            a.timer = 0;
+            if (a.kind == 1) a.rotorSpeed = 16;
+          }
+          break;
+        default: // بتقلّع
+          a.timer += dt;
+          if (a.kind == 0) {
+            a.speed = min(7600.0, a.speed + 900 * dt);
+            a.z += a.speed * dt;
+            if (a.speed > 4200) a.alt += (a.speed - 4200) * 0.55 * dt;
+          } else {
+            a.alt += 380 * dt;
+            if (a.alt > 450) a.z += min(5200.0, (a.alt - 450) * 12) * dt;
+          }
+      }
+    }
+    aircraft.removeWhere((a) => a.z < pos - 6000 || a.z > pos + 160000 || a.alt > 12000);
+  }
+
   void _updatePeds(double dt, double pz) {
     if (pedHitCd > 0) pedHitCd -= dt;
     for (final p in peds) {
@@ -1103,6 +1361,7 @@ class Game {
           pedHits++;
           if (hasPassenger) tripCrashes += 2;
           speed *= 0.35;
+          _damage(4);
           shake = 0.5;
           if (!open) time = max(0.5, time - 3);
           _say(open ? 'حاسب! مشاة' : 'حاسب! مشاة -3 ثواني', 1.4);
@@ -1123,6 +1382,7 @@ class Game {
 
   // ---------------------------------------------------------------- اللفّ
   int pendingTurn = 0; // لفّة مطلوبة من الزراير (-1 شمال، 1 يمين)
+  bool guideOn = false; // أسهم المساعدة + زراير اللف (الوضع الحر = مقفولة، بتلف بالدريكسيون زي GTA)
   double turnHold = 0;
 
   /// زرار اللفّ: اللعبة بتلف عند أقرب مفرق فيه الاتجاه ده
@@ -1145,16 +1405,21 @@ class Game {
       if (pz > j.zJ + 2600) continue;
       if (pz < j.zJ - 4800) break;
       int want = 0;
+      final inWin = pz >= j.zJ - 2600 && pz <= j.zJ + 1400; // نافذة المفرق
       if (pendingTurn != 0) {
         want = pendingTurn;
-      } else if (pz >= j.zJ - 2200 && turnHold > 0.22) {
+      } else if (inWin && steer > 0.42 && turnHold > 0.10) {
         want = 1;
-      } else if (pz >= j.zJ - 2200 && turnHold < -0.22) {
+      } else if (inWin && steer < -0.42 && turnHold < -0.10) {
         want = -1;
-      } else if (pz >= j.zJ - 900 && lean < -0.35) {
+      } else if (pz >= j.zJ - 1100 && lean < -0.35) {
         want = -1;
-      } else if (pz >= j.zJ - 900 && lean > 0.35) {
+      } else if (pz >= j.zJ - 1100 && lean > 0.35) {
         want = 1;
+      } else if (!j.avail.contains(0) && pz >= j.zJ - 1300 && j.avail.length == 2) {
+        // مفرق على شكل T (مفيش مستقيم): بنلف على الجنب اللي إنت فيه
+        final w = playerX >= 0 ? 1 : -1;
+        if (j.avail.contains(w)) want = w;
       }
       if (want == 0) break;
       if (want != j.plannedSide && j.alts.contains(want)) {
@@ -1192,6 +1457,9 @@ class Game {
     peds.removeWhere((p) => p.z > j.zJ && !p.isPax);
     _pedJunctions.removeWhere((z) => z > j.zJ.round());
     nextPropZ = j.zJ;
+    nextStationZ = max(lastStationZ + 12000, j.zJ + 4000) + rnd.nextDouble() * 8000;
+    nextAirZ = max(nextAirZ, j.zJ + 30000);
+    aircraft.removeWhere((a) => a.stationZ > j.zJ || a.phase == 4);
     nextPedZ = j.zJ;
     playerX -= rel / roadW;
     playerX = playerX.clamp(-1.5, 1.5).toDouble();
@@ -1202,6 +1470,10 @@ class Game {
       if (cars.length >= maxCars) break;
       _spawnCar(initial: true, minZ: max(j.zJ + 3000, playerZ + 3000));
     }
+    // بنهدّي السرعة في اللفة زي أي عربية حقيقية، وكل ما السرعة أعلى بنتزحلق شوية
+    final fast = (speed.abs() / maxSpeed).clamp(0.0, 1.0).toDouble();
+    speed *= 1.0 - 0.22 * fast;
+    if (fast > 0.7) shake = max(shake, 0.18);
     onTurn?.call();
     _refreshTarget();
     _updateGuide();
@@ -1268,19 +1540,19 @@ class Game {
     steer += (dir - steer) * min(1.0, dt * 10);
     yawBend += ((-steer * sp * 0.7) - yawBend) * min(1.0, dt * 5);
     final dx = dt * 2.2 * 1.15 / roadScale * sp;
-    playerX += steer * dx * driver.handling * handlingK;
+    playerX += steer * dx * driver.handling * handlingK * (0.85 + 0.15 * condK) * tractionK;
     playerX -= dx * sp * pushSeg(seg) * 0.4;
     skyShift += (curveSeg(seg) + yawBend * 1.5) * (speed / maxSp) * dt * 260;
 
     // السرعة (بنزين / فرامل / دبرياج / رجوع)
     final revMax = maxSp * 0.28;
-    final acc = maxSp / (4.0 / (driver.accel * accelK));
+    final acc = maxSp / (4.0 / (driver.accel * accelK * engineK));
     if (brake) {
-      speed = speed > 0 ? max(0.0, speed - maxSp * 0.9 * dt) : min(0.0, speed + maxSp * 0.9 * dt);
+      speed = speed > 0 ? max(0.0, speed - maxSp * 0.9 * brakeK * dt) : min(0.0, speed + maxSp * 0.9 * brakeK * dt);
     } else if (clutch) {
       // دبرياج: مفيش تسارع والعربية بتهدّى بالراحة
       speed = speed > 0 ? max(0.0, speed - maxSp / 3.2 * dt) : min(0.0, speed + maxSp / 3.2 * dt);
-    } else if (gas) {
+    } else if (gas && !engineDead) {
       speed += (reverse ? -0.6 : 1.0) * acc * dt;
     } else {
       speed = speed > 0 ? max(0.0, speed - maxSp / 6.0 * dt) : min(0.0, speed + maxSp / 6.0 * dt);
@@ -1302,6 +1574,28 @@ class Game {
     final targetRpm = clutch ? (gas ? 0.95 : 0.22) : (0.18 + 0.7 * aSp + (gas ? 0.12 : 0.0));
     rpm += (targetRpm - rpm) * min(1.0, dt * 7);
     rpm = rpm.clamp(0.0, 1.0).toDouble();
+
+    // استهلاك البنزين (الموتور مفتوح حتى لو واقف، وأعلى مع السرعة والدوس)
+    if (hasEngine && !engineDead) {
+      final rate = tankCap / (fuelMinutes * 60) * (0.25 + 0.55 * aSp + (gas ? 0.25 : 0.0));
+      fuel -= rate * dt;
+      if (fuel <= 0) {
+        fuel = 0;
+        engineDead = true;
+        _say('البنزين خلص! 🛢️', 3);
+      } else if (fuel < tankCap * 0.15 && fuelWarnCd <= 0) {
+        fuelWarnCd = 25;
+        _say('⛽ البنزين على وشك الخلاص', 2.5);
+      }
+    }
+    fuelWarnCd -= dt;
+    // مطبات الطرق الترابية والبلاط (المساعدين بتخفّفها)
+    if (speed.abs() > baseMax * 0.12 && surface != Surface.asphalt) {
+      final rough = surface == Surface.dirt ? 0.07 : 0.03;
+      shake = max(shake, rough * aSp / (1 + 0.35 * (suspK - 1) * 3));
+    }
+    if (repairHint > 0) repairHint -= dt;
+    if (!(canRefuel)) refueling = false;
 
     _extendRoute();
     _junctionLogic(dt);
@@ -1338,6 +1632,7 @@ class Game {
       }
     }
     cars.removeWhere((c) => c.z < pos - 4000);
+    _updateAircraft(dt);
     if (cars.length < maxCars) _spawnCar();
     _spawnPeds();
     _updatePeds(dt, playerZ);
@@ -1361,6 +1656,7 @@ class Game {
       if (invuln <= 0 && dz.abs() < 500 && (c.x - playerX).abs() < lim) {
         speed = min(speed, c.speed * 0.6);
         invuln = 1.2;
+        _damage(7 + 8 * (speed.abs() / maxSpeed).clamp(0.0, 1.0));
         shake = 0.5;
         if (!open) time = max(0.5, time - 2);
         playerX += (playerX >= c.x ? 1 : -1) * 0.3;
@@ -1474,6 +1770,7 @@ class Game {
   void _arrive(Spot t) {
     if (t.pickup) {
       hasPassenger = true;
+      paxShirt = t.shirt;
       tripGroup = t.group;
       tripCrashes = 0;
       final dropSpot = _newSpot(pickup: false, from: spotMapPos(t), minD: 2.2, maxD: 5.5, group: t.group);
@@ -1489,7 +1786,7 @@ class Game {
       stars = max(1, 5 - tripCrashes);
       final fare = ((20 + tripDist * 0.04) * tripGroup).round();
       final tip = (max(0.0, tipTime) * 3 * driver.tips * stars / 5.0).round();
-      money += fare + tip;
+      _earn(fare + tip);
       trips++;
       if (!open) time += (12 + tripGrid * 5 + driver.extraTime) * 1.7;
       hasPassenger = false;

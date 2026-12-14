@@ -4,10 +4,12 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'audio.dart';
+import 'economy.dart';
 import 'game_screen.dart';
 import 'models.dart';
 import 'painters.dart';
 import 'sprites.dart';
+import 'shop_screen.dart';
 import 'update.dart';
 import 'voice.dart';
 
@@ -103,10 +105,13 @@ class _SplashState extends State<Splash> {
 }
 
 const List<List<Object>> _durations = [
-  [60, 'دقيقة'],
   [120, 'دقيقتين'],
-  [180, '3 دقايق'],
   [300, '5 دقايق'],
+  [900, '15 دقيقة'],
+  [1200, '20 دقيقة'],
+  [1800, '30 دقيقة'],
+  [3600, 'ساعة'],
+  [7200, 'ساعتين'],
   [0, 'مفتوح ∞'],
 ];
 
@@ -179,6 +184,7 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
 
   Future<void> _load() async {
     await loadCustomNames();
+    await Eco.i.load();
     try {
       final sp = await SharedPreferences.getInstance();
       if (!mounted) return;
@@ -369,7 +375,8 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                   child: SizedBox(
                     height: 200,
                     width: double.infinity,
-                    child: CustomPaint(painter: TukPreviewPainter(d, tc.color, yaw, tukModels[modelIdx].sprite, tukModels[modelIdx].width)),
+                    child: CustomPaint(painter: TukPreviewPainter(d, tc.color, yaw, tukModels[modelIdx].sprite, tukModels[modelIdx].width,
+                      Eco.i.on(tukModels[modelIdx].id).toSet(), 0)),
                   ),
                 ),
                 Wrap(
@@ -551,6 +558,21 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                   },
                   icon: const Icon(Icons.radio),
                   label: Text('الراديو: ${stationNames[Sfx.i.station]}  (اضغط للتغيير)'),
+                ),
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    Sfx.i.click();
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ShopScreen(model: tukModels[modelIdx], driver: drivers[driverIdx], color: tukColors[colorIdx].color),
+                      ),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                  icon: const Icon(Icons.build_circle),
+                  label: Text('🔧 الورشة والإكسسوارات  •  💵 ${Eco.i.cash} جنيه'),
                 ),
                 const SizedBox(height: 10),
                 SizedBox(

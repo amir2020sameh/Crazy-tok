@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'audio.dart';
+import 'economy.dart';
 import 'game.dart';
 import 'models.dart';
 import 'painters.dart';
@@ -32,6 +33,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   bool _lockClicked = false;
   static const double wheelLock = 2.2;
   bool horn = false, siren = false, clutch = false, reverse = false;
+  bool refuelHeld = false;
   bool paused = false;
   bool showMap = false;
   bool saved = false;
@@ -65,7 +67,21 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       accelK: widget.model.accel,
       handlingK: widget.model.handling,
       widthK: widget.model.width,
+      modelId: widget.model.id,
+      hasEngine: widget.model.tank > 0,
+      tankLiters: widget.model.tank * (1 + 0.25 * Eco.i.level(widget.model.id, 'tank')),
+      fuelMinutes: 8,
+      condition: Eco.i.cond(widget.model.id),
+      brakeK: 1 + 0.15 * Eco.i.level(widget.model.id, 'brakes'),
+      armorK: 1 - 0.18 * Eco.i.level(widget.model.id, 'brakes'),
+      tractionK: 1 + 0.06 * Eco.i.level(widget.model.id, 'tires'),
+      suspK: 1 + 0.25 * Eco.i.level(widget.model.id, 'susp'),
+      engineK: 1 + 0.08 * Eco.i.level(widget.model.id, 'engine'),
+      cash: Eco.i.cash,
+      fuelPrice: widget.model.tank > 0 ? widget.model.fullCost / widget.model.tank : 12,
+      accessories: Eco.i.on(widget.model.id),
     );
+    g.onWallet = _persistWallet;
     g.onCrash = () {
       HapticFeedback.heavyImpact();
       Sfx.i.crash();
@@ -98,6 +114,18 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     newRecord = false;
     _overSoundDone = false;
     _lastSecond = 99;
+  }
+
+  DateTime _lastWalletSave = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _persistWallet({bool force = false}) {
+    Eco.i.cash = game.cash;
+    Eco.i.condition[widget.model.id] = game.condition;
+    final now = DateTime.now();
+    if (force || now.difference(_lastWalletSave).inMilliseconds > 1500) {
+      _lastWalletSave = now;
+      Eco.i.save();
+    }
   }
 
   Future<void> _loadBest() async {
@@ -157,9 +185,11 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       active: !paused && !showMap && !game.over,
     );
 
+    if (refuelHeld && !paused && !game.over) game.refuelStep(dt);
     if (game.over && !saved) {
       saved = true;
       _saveBest();
+      _persistWallet(force: true);
     }
     if (game.over && !_overSoundDone) {
       _overSoundDone = true;
@@ -181,6 +211,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _persistWallet(force: true);
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     Sfx.i.endGame();
@@ -194,7 +225,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       _newGame();
       paused = false;
       showMap = false;
-      left = right = gas = brake = horn = siren = clutch = reverse = false;
+      left = right = gas = brake = horn = siren = clutch = reverse = refuelHeld = false;
       wheel = 0;
       wheelHeld = false;
     });
@@ -544,6 +575,19 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                       ),
                     ],
                   ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      if (g.hasEngine)
+                        _chip(Icons.local_gas_station, '${(g.fuelFrac * 100).round()}%',
+                            color: g.fuelFrac < 0.15 ? Colors.redAccent : (g.fuelFrac < 0.3 ? Colors.orangeAccent : Colors.lightGreenAccent)),
+                      if (g.hasEngine) const SizedBox(width: 8),
+                      _chip(Icons.build, '${g.condition.round()}%',
+                          color: g.condition < 35 ? Colors.redAccent : (g.condition < 70 ? Colors.orangeAccent : Colors.white)),
+                      const SizedBox(width: 8),
+                      _chip(Icons.account_balance_wallet, '${g.cash}', color: Colors.lightBlueAccent),
+                    ],
+                  ),
                   const SizedBox(height: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -581,7 +625,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _guide(),
+                      if (g.guideOn) _guide(),
                       const Spacer(),
                       Column(
                         children: [
@@ -727,7 +771,47 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
             ),
           ),
 
-          if (!showMap && !paused && !game.over && game.nextJunction != null && game.speed > 0) ..._turnButtons(),
+          if (!showMap && !paused && !game.over && game.guideOn && game.nextJunction != null && game.speed > 0) ..._turnButtons(),
+
+          // محطة بنزين
+          if (!showMap && !paused && !game.over && game.stationNear != null)
+            Positioned(
+              left: 12,
+              bottom: 210 * k,
+              child: game.canRefuel
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _chip(Icons.payments, '${game.fuelPrice.toStringAsFixed(1)} ج / لتر', color: Colors.amberAccent),
+                        const SizedBox(height: 6),
+                        _hold(Icons.local_gas_station, game.refueling ? 'بتعبّي...' : 'اضغط للتعبئة', Colors.amber, 84 * k, (v) => refuelHeld = v),
+                      ],
+                    )
+                  : (game.fuel >= game.tankCap - 0.05
+                      ? _chip(Icons.check_circle, 'التانك مليان', color: Colors.lightGreenAccent)
+                      : _chip(Icons.local_gas_station, 'وقّف جنب المحطة عشان تعبّي', color: Colors.amberAccent)),
+            ),
+          if (!showMap && !paused && !game.over && game.engineDead)
+            _panel('⛽ البنزين خلص!', [
+              const Text('العربية وقفت في نص الطريق.', style: TextStyle(color: Colors.white70)),
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: () {
+                  Sfx.i.click();
+                  setState(() => game.emergencyFuel());
+                },
+                child: const Text('اطلب بنزين طوارئ (90 جنيه)'),
+              ),
+              const SizedBox(height: 8),
+              Text('محفظتك: ${game.cash} جنيه', style: const TextStyle(color: Colors.lightBlueAccent)),
+            ]),
+          if (!showMap && !paused && !game.over && game.repairHint > 0)
+            Positioned(
+              top: 150,
+              left: 0,
+              right: 0,
+              child: Center(child: _chip(Icons.build, 'المركبة محتاجة تصليح من الورشة', color: Colors.orangeAccent)),
+            ),
 
           if (showMap)
             Positioned.fill(
@@ -789,6 +873,14 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                   setState(() => paused = false);
                 },
                 child: const Text('كمّل'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () {
+                  Sfx.i.click();
+                  setState(() => game.guideOn = !game.guideOn);
+                },
+                child: Text(game.guideOn ? '🧭 أسهم المساعدة: شغّالة' : '🚗 قيادة حرة (زي GTA): أسهم المساعدة مقفولة'),
               ),
               if (!open) ...[
                 const SizedBox(height: 8),

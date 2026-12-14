@@ -1,7 +1,10 @@
 import 'dart:math';
 
 /// أحياء المدينة (كل حي له شكل ومباني مختلفة)
-enum District { downtown, market, old, corniche, suburb }
+enum District { downtown, market, old, corniche, suburb, farm }
+
+/// نوع سطح الشارع: أسفلت / ترابي / بلاط
+enum Surface { asphalt, dirt, tile }
 
 // الاتجاهات: 0 شمال، 1 شرق، 2 جنوب، 3 غرب
 const List<int> dirDc = [0, 1, 0, -1];
@@ -12,6 +15,7 @@ class Edge {
   final double len; // الطول
   final double amp, freq, phase; // انحناءة خفيفة للشارع
   final District district;
+  final Surface surface;
   final String name; // اسم الشارع
   const Edge({
     required this.id,
@@ -23,6 +27,7 @@ class Edge {
     required this.freq,
     required this.phase,
     required this.district,
+    required this.surface,
     required this.name,
   });
 }
@@ -40,6 +45,8 @@ String districtName(District d) {
       return 'الكورنيش';
     case District.suburb:
       return 'الأحياء الهادية';
+    case District.farm:
+      return 'الأراضي الزراعية';
   }
 }
 
@@ -103,7 +110,23 @@ class CityMap {
     if (mc >= cols - 1.6) return District.corniche;
     if (mc <= 1.6) return District.old;
     if (mr >= rows - 1.6) return District.market;
+    if (mr <= 1.15 && mc > 1.6 && mc < cols - 1.6) return District.farm;
     return District.suburb;
+  }
+
+  static Surface _surfaceFor(District d, double r) {
+    switch (d) {
+      case District.farm:
+        return r < 0.7 ? Surface.dirt : Surface.asphalt;
+      case District.old:
+        return r < 0.55 ? Surface.tile : Surface.asphalt;
+      case District.market:
+        return r < 0.4 ? Surface.tile : Surface.asphalt;
+      case District.suburb:
+        return r < 0.2 ? Surface.dirt : Surface.asphalt;
+      default:
+        return Surface.asphalt;
+    }
   }
 
   bool _connected(List<List<int>> es) {
@@ -157,6 +180,7 @@ class CityMap {
         }
       }
     }
+    final srnd = Random(77); // نوع الأسفلت/الترابي/البلاط (منفصل عشان شكل المدينة ميتغيرش)
     for (final e in raw) {
       final id = edges.length;
       final a = e[0], b = e[1], dir = e[2];
@@ -172,6 +196,7 @@ class CityMap {
         freq: 0.025 + rnd.nextDouble() * 0.03,
         phase: rnd.nextDouble() * 6.28,
         district: districtFor(mc, mr),
+        surface: _surfaceFor(districtFor(mc, mr), srnd.nextDouble()),
         name: dir == 2 ? colStreetNames[nodeCol(a)] : rowStreetNames[nodeRow(a)],
       ));
       adj[a][dir] = id;

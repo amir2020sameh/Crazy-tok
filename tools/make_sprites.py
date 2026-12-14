@@ -18,7 +18,7 @@ W = H = 640
 TUK_YAWS = [-27, -18, -9, 0, 9, 18, 27]
 JOBS = [('tuk', TUK_YAWS), ('koko', TUK_YAWS), ('ape', TUK_YAWS), ('sedan', [0]), ('taxi', [0]), ('microbus', [0]), ('bus', [0]), ('pickup', [0]),
         ('bike', TUK_YAWS), ('moto', TUK_YAWS), ('scooter', TUK_YAWS), ('tractor', TUK_YAWS),
-        ('trailer', [0]), ('hatch', [0]), ('suv', [0]), ('fiat', [0])]
+        ('trailer', [0]), ('hatch', [0]), ('suv', [0]), ('fiat', [0]), ('airliner', [0]), ('heli', [0])]
 
 
 def save(arr, path):

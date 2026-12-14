@@ -72,7 +72,10 @@ class TukPreviewPainter extends CustomPainter {
   final String sprite;
   final double widthK;
   final ValueNotifier<double> yaw;
-  TukPreviewPainter(this.driver, this.color, this.yaw, this.sprite, [this.widthK = 1.0]) : super(repaint: yaw);
+  final Set<String> acc;
+  final int paxCount;
+  TukPreviewPainter(this.driver, this.color, this.yaw, this.sprite, [this.widthK = 1.0, this.acc = const <String>{}, this.paxCount = 0])
+      : super(repaint: yaw);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -88,11 +91,17 @@ class TukPreviewPainter extends CustomPainter {
     final frame = (a / 9).round() + 3;
     final rem = a - (frame - 3) * 9.0;
     drawVehicle(canvas, sprite, frame, size.width / 2, by, tw, color,
-        driver: driver, tilt: rem * math.pi / 180 * 0.35);
+        driver: driver,
+        tilt: rem * math.pi / 180 * 0.35,
+        acc: acc,
+        pax: [for (int i = 0; i < paxCount; i++) _paxLook(i, const Color(0xFFE53935), false)],
+        clock: DateTime.now().millisecondsSinceEpoch / 1000.0,
+        night: 0.3);
   }
 
   @override
-  bool shouldRepaint(covariant TukPreviewPainter old) => old.driver != driver || old.color != color || old.sprite != sprite || old.widthK != widthK;
+  bool shouldRepaint(covariant TukPreviewPainter old) =>
+      old.driver != driver || old.color != color || old.sprite != sprite || old.widthK != widthK || old.acc != acc || old.paxCount != paxCount;
 }
 
 class _Seg {
@@ -124,6 +133,8 @@ Color _groundA(District d) {
       return const Color(0xFF6FA24A);
     case District.suburb:
       return const Color(0xFFD8B26E);
+    case District.farm:
+      return const Color(0xFF7CB342);
   }
 }
 
@@ -139,8 +150,17 @@ Color _groundB(District d) {
       return const Color(0xFF659843);
     case District.suburb:
       return const Color(0xFFCDA663);
+    case District.farm:
+      return const Color(0xFF689F38);
   }
 }
+
+const List<Color> _paxShirtAlt = [Color(0xFF43A047), Color(0xFFFB8C00), Color(0xFF8E24AA), Color(0xFF00897B)];
+const List<Color> _paxHair = [Color(0xFF2B1B12), Color(0xFF1C1C1C), Color(0xFF5D4037), Color(0xFF3A2A20)];
+
+/// شكل الراكب رقم i (الأول بلون زبونه، والباقي ألوان مختلفة)
+PaxLook _paxLook(int i, Color first, bool female) =>
+    PaxLook(i == 0 ? first : _paxShirtAlt[i % _paxShirtAlt.length], _paxHair[i % _paxHair.length], i == 0 && female);
 
 const List<Color> _awnings = [Color(0xFFC62828), Color(0xFF1565C0), Color(0xFF2E7D32), Color(0xFFEF6C00)];
 
@@ -160,6 +180,7 @@ class GamePainter extends CustomPainter {
     if (o is Car) return o.z;
     if (o is Ped) return o.z;
     if (o is PaxFig) return o.z;
+    if (o is Aircraft) return o.z;
     return (o as SpotView).z;
   }
 
@@ -272,6 +293,9 @@ class GamePainter extends CustomPainter {
     if (tv != null) add(tv.z, tv);
     final pf = g.paxFig;
     if (pf != null) add(pf.z, pf);
+    for (final ac in g.aircraft) {
+      add(ac.z, ac);
+    }
 
     final glows = <_Glow>[];
     final lamps = <Offset>[];
@@ -300,12 +324,19 @@ class GamePainter extends CustomPainter {
       }
 
       // الرصيف + البردورة (أسود وأصفر)
-      if (d != District.suburb) {
+      if (d != District.suburb && d != District.farm) {
         p.color = walkC;
         final ww = ws != 0 ? 1.5 : 2.2;
         _quad(canvas, p, s.x1, s.y1, s.w1 * ww, s.x2, s.y2, s.w2 * ww);
       }
-      p.color = (s.idx ~/ 2) % 2 == 0 ? curbA : curbB;
+      final surf = g.surfaceSeg(s.idx);
+      if (surf == Surface.dirt) {
+        p.color = _dim(const Color(0xFF86694A), night, 0.5);
+      } else if (surf == Surface.tile) {
+        p.color = (s.idx ~/ 2) % 2 == 0 ? _dim(const Color(0xFF8A8178), night, 0.5) : _dim(const Color(0xFF9A9186), night, 0.5);
+      } else {
+        p.color = (s.idx ~/ 2) % 2 == 0 ? curbA : curbB;
+      }
       _quad(canvas, p, s.x1, s.y1, s.w1 * 1.06, s.x2, s.y2, s.w2 * 1.06);
 
       // الشارع الجانبي (بيعدّي عرض الطريق لحد حرف الشاشة)
@@ -346,30 +377,54 @@ class GamePainter extends CustomPainter {
       }
 
       // الطريق الأساسي
-      p.color = (s.idx ~/ 4) % 2 == 0 ? roadA : roadB;
+      final alt = (s.idx ~/ 4) % 2 == 0;
+      if (surf == Surface.dirt) {
+        p.color = _dim(alt ? const Color(0xFF9B7B53) : const Color(0xFF93734C), night, 0.6);
+      } else if (surf == Surface.tile) {
+        p.color = _dim(alt ? const Color(0xFFA39A8E) : const Color(0xFF9C9387), night, 0.6);
+      } else {
+        p.color = alt ? roadA : roadB;
+      }
       _quad(canvas, p, s.x1, s.y1, s.w1, s.x2, s.y2, s.w2);
-      p.color = const Color(0x14000000);
-      for (final o in const [-0.52, 0.52]) {
-        _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.10, s.x2 + o * s.w2, s.y2, s.w2 * 0.10);
-      }
-      p.color = laneC;
-      if (zk == null) {
-        for (final o in const [-0.93, 0.93]) {
-          _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.018, s.x2 + o * s.w2, s.y2, s.w2 * 0.018);
+      if (surf == Surface.asphalt) {
+        p.color = const Color(0x14000000);
+        for (final o in const [-0.52, 0.52]) {
+          _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.10, s.x2 + o * s.w2, s.y2, s.w2 * 0.10);
         }
-      }
-      if (zk == null) {
-        // خط الفاصل في النص (4 حارات)
-        for (final o in const [-0.03, 0.03]) {
-          _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.012, s.x2 + o * s.w2, s.y2, s.w2 * 0.012);
+        p.color = laneC;
+        if (zk == null) {
+          for (final o in const [-0.93, 0.93]) {
+            _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.018, s.x2 + o * s.w2, s.y2, s.w2 * 0.018);
+          }
+          // خط الفاصل في النص
+          for (final o in const [-0.03, 0.03]) {
+            _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.012, s.x2 + o * s.w2, s.y2, s.w2 * 0.012);
+          }
         }
-      }
-      if ((s.idx ~/ 3) % 2 == 0) {
-        for (final o in const [-0.6667, -0.3333, 0.3333, 0.6667]) {
-          _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.014, s.x2 + o * s.w2, s.y2, s.w2 * 0.014);
+        if ((s.idx ~/ 3) % 2 == 0) {
+          for (final o in const [-0.6667, -0.3333, 0.3333, 0.6667]) {
+            _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.014, s.x2 + o * s.w2, s.y2, s.w2 * 0.014);
+          }
         }
+      } else if (surf == Surface.dirt) {
+        // آثار العجل (ruts) وحفر خفيفة
+        p.color = const Color(0x26000000);
+        for (final o in const [-0.45, 0.45]) {
+          _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.16, s.x2 + o * s.w2, s.y2, s.w2 * 0.16);
+        }
+        p.color = const Color(0x1AFFFFFF);
+        _quad(canvas, p, s.x1, s.y1, s.w1 * 0.22, s.x2, s.y2, s.w2 * 0.22);
+      } else {
+        // بلاط: فواصل البلاط طولي وعرضي
+        p.color = const Color(0x30000000);
+        for (int k = -9; k <= 9; k += 2) {
+          final o = k / 10.0;
+          _quad(canvas, p, s.x1 + o * s.w1, s.y1, s.w1 * 0.006, s.x2 + o * s.w2, s.y2, s.w2 * 0.006);
+        }
+        final jh = math.max(0.8, (s.y1 - s.y2) * 0.10);
+        canvas.drawRect(Rect.fromLTRB(s.x1 - s.w1, s.y1 - jh, s.x1 + s.w1, s.y1), p);
       }
-      if (crossN.contains(n)) {
+      if (surf != Surface.dirt && crossN.contains(n)) {
         p.color = _dim(const Color(0xE6FFFFFF), night, 0.5);
         for (int i = 0; i < 24; i++) {
           final t = -0.92 + i * 0.08;
@@ -406,6 +461,8 @@ class GamePainter extends CustomPainter {
             _drawPax(canvas, o, cx, cy, cw, night);
           } else if (o is SpotView) {
             _drawSpot(canvas, o, cx, cy, cw);
+          } else if (o is Aircraft) {
+            _drawAircraft(canvas, o, cx, cy, cw, night, g.clock);
           }
         }
       }
@@ -473,6 +530,10 @@ class GamePainter extends CustomPainter {
       canvas.save();
       canvas.translate(0, -bounce);
       drawVehicle(canvas, g.tukSprite, frame, w / 2, gy, tw, g.tukColor,
+          acc: g.accessories,
+          pax: g.hasPassenger ? [for (int i = 0; i < g.tripGroup; i++) _paxLook(i, g.paxShirt, g.paxFemale)] : const <PaxLook>[],
+          clock: g.clock,
+          night: night,
           driver: g.driver, tilt: rem * math.pi / 180 * 0.4);
       canvas.restore();
     }
@@ -532,7 +593,7 @@ class GamePainter extends CustomPainter {
 
   /// دخان العادم، وتراب لما تنزل من الطريق
   void _puffs(Canvas canvas, double cx, double gy, double tw, double sp) {
-    final off = g.playerX.abs() > 1.05;
+    final off = g.playerX.abs() > 1.05 || (g.surface == Surface.dirt && sp > 0.08);
     final amount = ((g.rpm - 0.12) * 0.55 + (off ? 0.35 * sp : 0.0)).clamp(0.0, 0.6).toDouble();
     if (amount < 0.03) return;
     final col = off ? const Color(0xFFC9A26C) : const Color(0xFFB0B0B0);
@@ -663,6 +724,76 @@ class GamePainter extends CustomPainter {
         }
       }
     }
+  }
+
+  void _drawAircraft(Canvas canvas, Aircraft a, double cx, double cy, double cw, double night, double clock) {
+    final ppu = cw / roadW; // px لكل وحدة عالم
+    final sx = cx + a.x * cw;
+    final isPlane = a.kind == 0;
+    final tw = (isPlane ? 29.6 : 2.4) * 275 * ppu;
+    if (tw < 1.5) return;
+    final lift = a.alt * ppu;
+    // ضل على الأرض
+    final shW = (isPlane ? 24.0 : 7.0) * 275 * ppu * (1 + a.alt * 0.00003);
+    final sa = (120 * (1 - (a.alt / 9000).clamp(0.0, 1.0))).round().clamp(0, 255).toInt();
+    if (sa > 4) {
+      canvas.drawOval(Rect.fromCenter(center: Offset(sx, cy), width: shW, height: shW * 0.16), Paint()..color = Color.fromARGB(sa, 0, 0, 0));
+    }
+    final sprite = isPlane ? 'airliner' : 'heli';
+    drawVehicle(canvas, sprite, 0, sx, cy - lift, tw, const Color(0xFFFFFFFF), shadow: 0);
+    final m1 = <double>[];
+    final m2 = <double>[];
+    final m3 = <double>[];
+    final hub = spriteAnchorPoint(sprite, 0, 'roof', sx, cy - lift, tw, m1);
+    final tipL = spriteAnchorPoint(sprite, 0, 'roofL', sx, cy - lift, tw, m2);
+    final tipR = spriteAnchorPoint(sprite, 0, 'roofR', sx, cy - lift, tw, m3);
+    if (hub == null || m1.isEmpty) return;
+    final mpx = m1.first;
+    final p = Paint()..isAntiAlias = true;
+    if (!isPlane) {
+      // ريشة الهليكوبتر (دورانها يهدى لما تقف)
+      final R = 4.6 * mpx;
+      final fast = a.rotorSpeed > 8;
+      p
+        ..style = PaintingStyle.fill
+        ..color = Color.fromARGB(fast ? 46 : 20, 40, 40, 44);
+      canvas.drawOval(Rect.fromCenter(center: hub, width: R * 2, height: R * 0.36), p);
+      p
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.0, mpx * 0.10)
+        ..strokeCap = StrokeCap.round
+        ..color = Color.fromARGB(fast ? 150 : 230, 30, 30, 34);
+      for (int b = 0; b < 2; b++) {
+        final ang = a.rotor + b * math.pi / 2;
+        final e = Offset(math.cos(ang) * R, math.sin(ang) * R * 0.18);
+        canvas.drawLine(hub - e, hub + e, p);
+      }
+      final tail = spriteAnchorPoint(sprite, 0, 'win', sx, cy - lift, tw, null);
+      if (tail != null) {
+        final tr = 0.55 * mpx;
+        final ang = a.rotor * 1.8;
+        p.strokeWidth = math.max(1.0, mpx * 0.06);
+        canvas.drawLine(tail + Offset(math.cos(ang) * tr * 0.2, math.sin(ang) * tr), tail - Offset(math.cos(ang) * tr * 0.2, math.sin(ang) * tr), p);
+      }
+    }
+    // أنوار الملاحة (أحمر يسار / أخضر يمين / وميض أبيض)
+    p.style = PaintingStyle.fill;
+    final lr = math.max(1.4, mpx * (isPlane ? 0.5 : 0.18));
+    void lamp(Offset? at, Color c) {
+      if (at == null) return;
+      p
+        ..blendMode = BlendMode.plus
+        ..color = c.withAlpha(night > 0.1 ? 230 : 150);
+      canvas.drawCircle(at, lr, p);
+      if (night > 0.1) {
+        p.color = c.withAlpha(60);
+        canvas.drawCircle(at, lr * 3.2, p);
+      }
+      p.blendMode = BlendMode.srcOver;
+    }
+    lamp(tipL, const Color(0xFFFF1744));
+    lamp(tipR, const Color(0xFF00E676));
+    if ((clock * 1.3) % 1.0 < 0.16) lamp(spriteAnchorPoint(sprite, 0, 'back', sx, cy - lift, tw, null), const Color(0xFFFFFFFF));
   }
 
   void _drawProp(Canvas canvas, Prop p, double cx, double by, double cw, double night, List<Offset> lamps,
@@ -839,6 +970,181 @@ class GamePainter extends CustomPainter {
         }
         paint.color = const Color(0xFF5D4037);
         canvas.drawRect(Rect.fromLTWH(sx - pw / 2, by - ph * 0.3, pw, ph * 0.3), paint);
+        break;
+      case PropKind.gas:
+        // محطة بنزين: مظلة حمرا وبيضا + طرمبتين + لافتة منورة بالليل
+        final red = _dim(const Color(0xFFD32F2F), night, 0.7);
+        final white = _dim(const Color(0xFFF5F5F5), night, 0.7);
+        paint.color = _dim(const Color(0xFFB0A99A), night, 0.6);
+        canvas.drawRect(Rect.fromLTWH(sx - pw * 0.62, by - ph * 0.04, pw * 1.24, ph * 0.04), paint); // أرضية الخرسانة
+        // المبنى الصغير (الكشك)
+        paint.color = _dim(const Color(0xFFE8E2D4), night, 0.6);
+        canvas.drawRect(Rect.fromLTWH(sx - side * pw * 0.05 - pw * 0.18, by - ph * 0.55, pw * 0.36, ph * 0.55), paint);
+        paint.color = _dim(const Color(0xFF455A64), night, 0.5);
+        canvas.drawRect(Rect.fromLTWH(sx - side * pw * 0.05 - pw * 0.12, by - ph * 0.42, pw * 0.24, ph * 0.22), paint);
+        // أعمدة المظلة
+        paint.color = _dim(const Color(0xFFCFD8DC), night, 0.6);
+        for (final cxo in const [-0.46, 0.46]) {
+          canvas.drawRect(Rect.fromLTWH(sx + cxo * pw - pw * 0.015, by - ph * 0.78, pw * 0.03, ph * 0.78), paint);
+        }
+        // الطرمبات
+        for (final px in const [-0.22, 0.22]) {
+          paint.color = _dim(const Color(0xFFE53935), night, 0.7);
+          canvas.drawRect(Rect.fromLTWH(sx + px * pw - pw * 0.04, by - ph * 0.36, pw * 0.08, ph * 0.36), paint);
+          paint.color = _dim(const Color(0xFF263238), night, 0.5);
+          canvas.drawRect(Rect.fromLTWH(sx + px * pw - pw * 0.03, by - ph * 0.31, pw * 0.06, ph * 0.1), paint);
+        }
+        // المظلة
+        paint.color = white;
+        canvas.drawRect(Rect.fromLTWH(sx - pw * 0.55, by - ph * 0.86, pw * 1.1, ph * 0.12), paint);
+        paint.color = red;
+        canvas.drawRect(Rect.fromLTWH(sx - pw * 0.55, by - ph * 0.86, pw * 1.1, ph * 0.045), paint);
+        // لافتة على عمود طويل
+        final poleX = sx + side * pw * 0.66;
+        paint.color = _dim(const Color(0xFF90A4AE), night, 0.5);
+        canvas.drawRect(Rect.fromLTWH(poleX - pw * 0.012, by - ph * 1.55, pw * 0.024, ph * 1.55), paint);
+        final signR = Rect.fromCenter(center: Offset(poleX, by - ph * 1.62), width: pw * 0.34, height: ph * 0.34);
+        paint.color = night > 0.2 ? const Color(0xFFFFEB3B) : const Color(0xFFFFF176);
+        canvas.drawRRect(RRect.fromRectAndRadius(signR, Radius.circular(pw * 0.03)), paint);
+        if (pw > 26) _label(canvas, '⛽', signR.center, math.min(30, pw * 0.2), const Color(0xFFD32F2F), bold: true);
+        if (night > 0.2 && pw > 4) {
+          paint
+            ..color = const Color(0x33FFEB3B)
+            ..blendMode = BlendMode.plus;
+          canvas.drawCircle(signR.center, pw * 0.34, paint);
+          paint.blendMode = BlendMode.srcOver;
+        }
+        break;
+      case PropKind.crop:
+        // زرع (ذرة / قمح): صفوف سيقان خضرا وفوقها لون دهبي
+        final stalks = math.max(3, (pw / math.max(3.0, ph * 0.22)).floor().clamp(3, 14).toInt());
+        for (int i = 0; i < stalks; i++) {
+          final u = stalks == 1 ? 0.0 : (i / (stalks - 1) - 0.5);
+          final hx = sx + u * pw;
+          final hh = ph * (0.75 + 0.25 * math.sin(i * 2.3 + p.seed));
+          paint
+            ..color = _dim(p.color, night, 0.7)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1.2, pw * 0.05)
+            ..strokeCap = StrokeCap.round;
+          canvas.drawLine(Offset(hx, by), Offset(hx, by - hh), paint);
+          canvas.drawLine(Offset(hx, by - hh * 0.55), Offset(hx + pw * 0.06, by - hh * 0.85), paint);
+          canvas.drawLine(Offset(hx, by - hh * 0.4), Offset(hx - pw * 0.06, by - hh * 0.7), paint);
+          paint
+            ..color = _dim(p.color2, night, 0.7)
+            ..style = PaintingStyle.fill;
+          canvas.drawCircle(Offset(hx, by - hh), math.max(1.0, pw * 0.035), paint);
+        }
+        break;
+      case PropKind.hay:
+        // كومة قش + بالة مدورة
+        paint
+          ..style = PaintingStyle.fill
+          ..color = _dim(p.color, night, 0.7);
+        canvas.drawOval(Rect.fromLTWH(sx - pw * 0.5, by - ph * 0.9, pw, ph * 0.9), paint);
+        paint.color = _dim(p.color2, night, 0.7);
+        canvas.drawOval(Rect.fromLTWH(sx - pw * 0.34, by - ph * 0.62, pw * 0.5, ph * 0.5), paint);
+        paint
+          ..color = _dim(const Color(0xFF8D6E63), night, 0.6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1.0, pw * 0.02);
+        canvas.drawOval(Rect.fromLTWH(sx - pw * 0.34, by - ph * 0.62, pw * 0.5, ph * 0.5), paint);
+        paint.style = PaintingStyle.fill;
+        break;
+      case PropKind.airstrip:
+        {
+          // مهبط طيارات: شريط أسفلت طويل موازي للطريق + خطوط ونور حواف بالليل
+          final m = math.max(2, (p.bd / segLen).round());
+          final fi = math.min(n + m, segs.length - 1);
+          final fs = segs[fi];
+          final nsg = segs[n];
+          if (!fs.ok || !nsg.ok) break;
+          final hw = p.w;
+          final nearC = sx;
+          final farC = fs.x1 + p.x * fs.w1;
+          final path = Path()
+            ..moveTo(nearC - hw * cw, by)
+            ..lineTo(nearC + hw * cw, by)
+            ..lineTo(farC + hw * fs.w1, fs.y1)
+            ..lineTo(farC - hw * fs.w1, fs.y1)
+            ..close();
+          paint
+            ..style = PaintingStyle.fill
+            ..color = _dim(const Color(0xFF50555A), night, 0.6);
+          canvas.drawPath(path, paint);
+          paint.color = _dim(const Color(0xF2FFFFFF), night, 0.5);
+          for (int i = n; i < fi - 1; i += 4) {
+            final s2 = segs[i];
+            if (!s2.ok) continue;
+            _quad(canvas, paint, s2.x1 + p.x * s2.w1, s2.y1, s2.w1 * hw * 0.04, s2.x2 + p.x * s2.w2, s2.y2, s2.w2 * hw * 0.04);
+          }
+          // خطوط العتبة
+          for (int t = -3; t <= 3; t++) {
+            final cxT = nearC + t * hw * 0.26 * cw;
+            _quad(canvas, paint, cxT, by, cw * hw * 0.06, farC + t * hw * 0.26 * fs.w1, by - (by - fs.y1) * 0.05, cw * hw * 0.06 * 0.9);
+          }
+          if (night > 0.15) {
+            paint
+              ..blendMode = BlendMode.plus
+              ..color = const Color(0xCCFFD54F);
+            for (int i = n; i < fi; i += 3) {
+              final s2 = segs[i];
+              if (!s2.ok) continue;
+              for (final e in const [-1.0, 1.0]) {
+                canvas.drawCircle(Offset(s2.x1 + p.x * s2.w1 + e * hw * s2.w1, s2.y1), math.max(1.0, s2.w1 * 0.02), paint);
+              }
+            }
+            paint.blendMode = BlendMode.srcOver;
+          }
+          // برج صغير
+          paint.color = _dim(const Color(0xFFCFD8DC), night, 0.6);
+          canvas.drawRect(Rect.fromLTWH(nearC - side * hw * cw * 1.5 - pw * 0.22, by - ph * 2.6, pw * 0.44, ph * 2.6), paint);
+          paint.color = _dim(const Color(0xFF455A64), night, 0.5);
+          canvas.drawRect(Rect.fromLTWH(nearC - side * hw * cw * 1.5 - pw * 0.28, by - ph * 3.1, pw * 0.56, ph * 0.5), paint);
+        }
+        break;
+      case PropKind.helipad:
+        {
+          final rw = pw * 1.2;
+          paint
+            ..style = PaintingStyle.fill
+            ..color = _dim(const Color(0xFF5E6368), night, 0.6);
+          canvas.drawOval(Rect.fromCenter(center: Offset(sx, by), width: rw, height: rw * 0.30), paint);
+          paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1.0, rw * 0.025)
+            ..color = _dim(const Color(0xFFFFEB3B), night, 0.6);
+          canvas.drawOval(Rect.fromCenter(center: Offset(sx, by), width: rw * 0.84, height: rw * 0.25), paint);
+          paint.style = PaintingStyle.fill;
+          if (rw > 24) _label(canvas, 'H', Offset(sx, by), math.min(40.0, rw * 0.22), _dim(const Color(0xFFFFEB3B), night, 0.6), bold: true);
+          if (night > 0.15) {
+            paint
+              ..blendMode = BlendMode.plus
+              ..color = const Color(0xFFFFB300);
+            for (int i = 0; i < 12; i++) {
+              final a = i / 12 * math.pi * 2;
+              canvas.drawCircle(Offset(sx + math.cos(a) * rw * 0.5, by + math.sin(a) * rw * 0.15), math.max(1.0, rw * 0.012), paint);
+            }
+            paint.blendMode = BlendMode.srcOver;
+          }
+          // كم الهواء (windsock)
+          paint.color = _dim(const Color(0xFF90A4AE), night, 0.5);
+          canvas.drawRect(Rect.fromLTWH(sx + side * rw * 0.62, by - ph * 1.8, rw * 0.012 + 1, ph * 1.8), paint);
+          paint.color = _dim(const Color(0xFFFF7043), night, 0.6);
+          canvas.drawRect(Rect.fromLTWH(sx + side * rw * 0.62, by - ph * 1.8, side * rw * 0.12 + 1, ph * 0.3), paint);
+        }
+        break;
+      case PropKind.pole:
+        paint
+          ..color = _dim(p.color, night, 0.6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1.2, pw * 0.8)
+          ..strokeCap = StrokeCap.butt;
+        canvas.drawLine(Offset(sx, by), Offset(sx, by - ph), paint);
+        paint.strokeWidth = math.max(1.0, pw * 0.5);
+        canvas.drawLine(Offset(sx - ph * 0.14, by - ph * 0.93), Offset(sx + ph * 0.14, by - ph * 0.93), paint);
+        canvas.drawLine(Offset(sx - ph * 0.10, by - ph * 0.82), Offset(sx + ph * 0.10, by - ph * 0.82), paint);
+        paint.style = PaintingStyle.fill;
         break;
     }
   }
@@ -1044,6 +1350,8 @@ Color _districtTint(District d) {
       return const Color(0xFF4FC3F7);
     case District.suburb:
       return const Color(0xFFAED581);
+    case District.farm:
+      return const Color(0xFF7CB342);
   }
 }
 

@@ -157,28 +157,36 @@ class TukModel {
   final double accel; // مضاعف التسارع
   final double handling; // مضاعف التحكم
   final double width; // الحجم على الشاشة (والتصادم) بالنسبة للتوكتوك
+  final double tank; // سعة التانك باللتر (0 = من غير موتور)
+  final int fullCost; // ثمن تعبئة التانك كله بالجنيه
   const TukModel(this.id, this.name, this.sprite,
-      {this.desc = '', this.speed = 1.0, this.accel = 1.0, this.handling = 1.0, this.width = 1.0});
+      {this.desc = '',
+      this.speed = 1.0,
+      this.accel = 1.0,
+      this.handling = 1.0,
+      this.width = 1.0,
+      this.tank = 8,
+      this.fullCost = 90});
 }
 
 const List<TukModel> tukModels = [
-  TukModel('ape', 'أبي (أسود وأصفر)', 'ape', desc: 'التوكتوك الأصلي'),
-  TukModel('classic', 'كلاسيك', 'tuk', desc: 'التوكتوك الأصلي'),
-  TukModel('koko', 'توكتوك كوكو', 'koko', desc: 'توكتوك مبتسم 🐻', handling: 1.05),
+  TukModel('ape', 'أبي (أسود وأصفر)', 'ape', desc: 'التوكتوك الأصلي', tank: 8, fullCost: 90),
+  TukModel('classic', 'كلاسيك', 'tuk', desc: 'التوكتوك الأصلي', tank: 8, fullCost: 90),
+  TukModel('koko', 'توكتوك كوكو', 'koko', desc: 'توكتوك مبتسم 🐻', handling: 1.05, tank: 8, fullCost: 90),
   TukModel('bike', 'عجلة عيش 🚲', 'bike',
-      desc: 'خفيفة جداً وسهلة في اللف.. بس بطيئة', speed: 0.55, accel: 1.3, handling: 1.4, width: 0.6),
+      desc: 'خفيفة جداً وسهلة في اللف.. بس بطيئة', speed: 0.55, accel: 1.3, handling: 1.4, width: 0.6, tank: 0, fullCost: 0),
   TukModel('moto', 'موتوسيكل 🏍️', 'moto',
-      desc: 'سريع وخفيف.. بس أي خبطة وجعاها', speed: 1.3, accel: 1.35, handling: 1.25, width: 0.62),
+      desc: 'سريع وخفيف.. بس أي خبطة وجعاها', speed: 1.3, accel: 1.35, handling: 1.25, width: 0.62, tank: 12, fullCost: 80),
   TukModel('scooter', 'اسكوتر 🛵', 'scooter',
-      desc: 'رشيق وبيلف في الزحمة', speed: 1.05, accel: 1.2, handling: 1.3, width: 0.55),
-  TukModel('hatch', 'هاتشباك 🚗', 'hatch', desc: 'عربية صغيرة سريعة', speed: 1.1, width: 1.1),
-  TukModel('fiat', 'فيات 128 القديمة', 'fiat', desc: 'عربية زمان.. شكلها حكاية', speed: 0.9, accel: 0.9, handling: 1.1, width: 1.05),
-  TukModel('sedan', 'ملاكي', 'sedan', desc: 'عربية ملاكي مريحة', speed: 1.15, accel: 1.0, handling: 0.95, width: 1.15),
-  TukModel('taxi', 'تاكسي أبيض', 'taxi', desc: 'التاكسي الأبيض المعروف', speed: 1.15, accel: 1.0, handling: 0.95, width: 1.15),
-  TukModel('suv', 'جيب 4×4', 'suv', desc: 'قوي وتقيل شوية', speed: 1.1, accel: 0.95, handling: 0.9, width: 1.2),
-  TukModel('pickup', 'ربع نقل', 'pickup', desc: 'شغّال ومحمّل', speed: 0.95, accel: 0.85, handling: 0.9, width: 1.2),
-  TukModel('microbus', 'ميكروباص', 'microbus', desc: 'كبير وتقيل في اللف', speed: 1.0, accel: 0.8, handling: 0.85, width: 1.2),
-  TukModel('tractor', 'جرار 🚜', 'tractor', desc: 'بطيء بس جامد', speed: 0.65, accel: 0.7, handling: 0.85, width: 1.3),
-  TukModel('trailer', 'تريلة 🚛', 'trailer', desc: 'عملاقة.. تقيلة في التسارع واللف', speed: 0.95, accel: 0.5, handling: 0.6, width: 1.1),
-  TukModel('bus', 'أتوبيس 🚌', 'bus', desc: 'أكبر واحد في الشارع', speed: 0.85, accel: 0.6, handling: 0.65, width: 1.25),
+      desc: 'رشيق وبيلف في الزحمة', speed: 1.05, accel: 1.2, handling: 1.3, width: 0.55, tank: 6, fullCost: 60),
+  TukModel('hatch', 'هاتشباك 🚗', 'hatch', desc: 'عربية صغيرة سريعة', speed: 1.1, width: 1.1, tank: 35, fullCost: 150),
+  TukModel('fiat', 'فيات 128 القديمة', 'fiat', desc: 'عربية زمان.. شكلها حكاية', speed: 0.9, accel: 0.9, handling: 1.1, width: 1.05, tank: 30, fullCost: 140),
+  TukModel('sedan', 'ملاكي', 'sedan', desc: 'عربية ملاكي مريحة', speed: 1.15, accel: 1.0, handling: 0.95, width: 1.15, tank: 45, fullCost: 170),
+  TukModel('taxi', 'تاكسي أبيض', 'taxi', desc: 'التاكسي الأبيض المعروف', speed: 1.15, accel: 1.0, handling: 0.95, width: 1.15, tank: 45, fullCost: 170),
+  TukModel('suv', 'جيب 4×4', 'suv', desc: 'قوي وتقيل شوية', speed: 1.1, accel: 0.95, handling: 0.9, width: 1.2, tank: 60, fullCost: 230),
+  TukModel('pickup', 'ربع نقل', 'pickup', desc: 'شغّال ومحمّل', speed: 0.95, accel: 0.85, handling: 0.9, width: 1.2, tank: 55, fullCost: 210),
+  TukModel('microbus', 'ميكروباص', 'microbus', desc: 'كبير وتقيل في اللف', speed: 1.0, accel: 0.8, handling: 0.85, width: 1.2, tank: 60, fullCost: 250),
+  TukModel('tractor', 'جرار 🚜', 'tractor', desc: 'بطيء بس جامد', speed: 0.65, accel: 0.7, handling: 0.85, width: 1.3, tank: 60, fullCost: 260),
+  TukModel('trailer', 'تريلة 🚛', 'trailer', desc: 'عملاقة.. تقيلة في التسارع واللف', speed: 0.95, accel: 0.5, handling: 0.6, width: 1.1, tank: 120, fullCost: 420),
+  TukModel('bus', 'أتوبيس 🚌', 'bus', desc: 'أكبر واحد في الشارع', speed: 0.85, accel: 0.6, handling: 0.65, width: 1.25, tank: 100, fullCost: 380),
 ];

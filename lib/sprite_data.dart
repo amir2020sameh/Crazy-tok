@@ -23,6 +23,8 @@ const List<SpriteSpec> spriteSpecs = [
   SpriteSpec('hatch', 1, 392, 354, 196.0, 272.4, 304.9, false),
   SpriteSpec('suv', 1, 396, 417, 198.0, 319.7, 303.4, false),
   SpriteSpec('fiat', 1, 394, 356, 197.0, 280.4, 304.1, false),
+  SpriteSpec('airliner', 1, 398, 217, 199.0, 118.3, 343.8, false),
+  SpriteSpec('heli', 1, 268, 425, 134.0, 426.5, 291.5, false),
   SpriteSpec('ape', 7, 628, 457, 314.0, 378.2, 308.8, true),
   SpriteSpec('sedan', 1, 410, 375, 205.0, 266.0, 305.0, false),
   SpriteSpec('taxi', 1, 412, 385, 206.0, 276.0, 305.0, false),
