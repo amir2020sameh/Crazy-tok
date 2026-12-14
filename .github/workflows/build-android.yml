@@ -1,0 +1,51 @@
+name: Build Android APK (Godot 4)
+
+# Builds a debug-signed APK with the same fixed debug keystore your Flutter builds used (signing/debug.keystore),
+# so new builds install over old ones.  Package id differs from the Flutter game, so BOTH can be installed side by side.
+#
+# NOTE: written from the official godot-ci recipe but NOT executed by the author (no Android SDK in the dev sandbox).
+# If a step fails, the log tells exactly which setting is missing - send it back and it will be fixed in the next stage.
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  export-android:
+    name: Export Android debug APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare export templates and Android settings
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -v -p ~/.config/godot
+          {
+            echo '[gd_resource type="EditorSettings" format=3]'
+            echo '[resource]'
+            echo 'export/android/android_sdk_path = "/usr/lib/android-sdk"'
+            echo 'export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"'
+            echo "export/android/debug_keystore = \"${GITHUB_WORKSPACE}/signing/debug.keystore\""
+            echo 'export/android/debug_keystore_user = "androiddebugkey"'
+            echo 'export/android/debug_keystore_pass = "android"'
+            echo 'export/android/force_system_user = false'
+            echo 'export/android/shutdown_adb_on_exit = true'
+          } > ~/.config/godot/editor_settings-4.tres
+
+      - name: Import project (models, audio, scripts)
+        run: godot --headless --verbose --import || true
+
+      - name: Export APK
+        run: |
+          mkdir -v -p build
+          godot --headless --verbose --export-debug "Android" build/crazy_tuktuk_3d.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crazy-tuktuk-3d-apk
+          path: build/crazy_tuktuk_3d.apk

@@ -1,73 +1,62 @@
-# كريزي توكتوك 🛺 (النسخة 5)
+# Crazy Tuk-Tuk 3D — Stage 1
 
-لعبة توكتوك في مدينة مصرية: وصّل الزباين، لف في الشوارع والمفارق، واسمع السواق والراكب بيتكلموا.
+The Godot 4 rebuild of *Crazy Tuk-Tuk*. Real 3D (no sprites): a drivable tuk-tuk with raycast-suspension physics,
+an Egyptian city district built from real geometry, a GTA-style chase camera and Android touch controls.
 
-## البناء على GitHub (مرة واحدة) + التحديث من جوه اللعبة
-1. ارفع محتوى المجلد ده كله على ريبو **Public** جديد (لازم يتضمن `.github` و `android_res` و `android_native` و `signing` و `assets`).
-2. تبويب **Actions** ← **Build Android APK** ← **Run workflow**.
-3. بعد 5-10 دقايق روح تبويب **Releases** ونزّل `tuktuk-game.apk` وسطّبه (أول مرة امسح النسخة القديمة لأن مفتاح التوقيع اتغيّر).
-4. من هنا ورايح: كل ما ترفع تعديل على الريبو بيتبني APK جديد لوحده، وفي اللعبة اضغط **دوّر على تحديث ← حدّث دلوقتي** وهو ينزّل ويثبّت فوق القديمة (من غير مسح ومن غير ما ترفع حاجة تاني على الموبايل).
+![driving](docs/screenshots/driving_view.png)
+![city](docs/screenshots/city_aerial.png)
 
-> ملاحظة: مفتاح التوقيع الثابت موجود في `signing/` (مناسب للعبة هواية؛ متنشرش اللعبة على Play Store بيه).
+## Open / run
+* Godot **4.3** (newer 4.x should open it too). Open `project.godot`, press **F5**. First open imports assets (~1 min).
+* Renderer: **Compatibility (OpenGL ES 3)** — the safest choice for Android phones of every class.
 
-## اللعب
-| الزرار | وظيفته |
+| Desktop test keys | |
 |---|---|
-| ⬅️ ➡️ | توجيه. وعند المفرق: انحرف ناحية الشارع اللي عايزه |
-| بنزين | تسارع |
-| فرامل | وقفة سريعة |
-| دبرياج | بيهدّي العربية بالراحة (والبنزين معاه بيعلّي لفّات الموتور) |
-| رجوع | بيقلب العربية على الرجوع (بعدها بنزين = ترجع لورا) |
-| كلاكس / سرينة | العربيات اللي قدامك بتفتحلك |
-| راديو | بيغيّر المحطة: طرب / شعبي / هادية / مقفول |
+| W / ↑ , S / ↓ / Space , A D / ← → | gas, brake, steer |
+| R | reverse gear on/off (like the on-screen **R** button) |
+| H | horn |
+| Backspace | put the tuk-tuk back on its wheels |
+| V / C / B / N | next tuk-tuk model / next paint colour / next driver / day-night preview (also on-screen buttons, top right) |
 
-- **الخريطة الصغيرة** فيها خط الـ GPS (أزرق) ومكان الزبون (أخضر) والوجهة (أحمر). **اضغط عليها** تفتح الخريطة الكبيرة بأسماء الشوارع والمعالم.
-- **التوجيه**: دريكسيون على الشمال، لفّه بإصبعك (الجزء الأصفر بيتبع صباعك) وبيرجع لوحده. قبل أي مفرق اضغط سهم اللفّ الكبير أو لفّ الدريكسيون وثبّته شوية، واللعبة بتلف بيك.
-- **الركاب بياخدوا وقت**: فرمل وقف جنب الزبون وخليك واقف لحد ما الدايرة تكمّل (1-3 ركاب، والكلاكس بيستعجلهم). لو اتحركت بسرعة الزبون بيتخض. النزول كمان بياخد وقت.
-- **مشاة** على الأرصفة وعند الزيبرا — لو دهست حد: -3 ثواني ونجومك بتقل (النجوم بتأثر على البقشيش).
-- **السهم** بيقولك تلف يمين ولا شمال عند المفرق الجاي.
-- مدة اللعب بتتحدد من القائمة (دقيقة .. 5 دقايق أو **مفتوح** من غير وقت)، ومن قايمة الإيقاف تقدر تزوّد **+30 ثانية**.
-- السواق بيقول "اركب يا فندم" و"رحلة سعيدة" والراكب بيشكرك ويدفعلك (صوت التليفون العربي - TTS).
+Touch: **steering wheel** (left, turn it with a finger — relative rotation, ±126°, springs back), **GAS**, **BRAKE**, **HORN**, **R** (reverse toggle),
+**↺** reset. Drag with any free finger to look around; the camera recentres by itself.
 
-## الجديد في النسخة 5
-- طريق أوسع (6 حارات) وعربيات أقل بكتير.
-- لفّة حقيقية: الطريق بيميل مع الدريكسيون، والخريطة الصغيرة بتدور معاك (اتجاهك دايماً لفوق، وعلامة N للشمال) والسهم بيميل مع التوجيه.
-- نهار صافي ← غروب ← ليل ← شروق (دورة 160 ثانية) من غير ضباب، وليل بنور كشافات أقوى.
-- دريكسيون أتقل وأدق: لفّة نسبية بصباعك (لحد ±126°)، حساسية ناعمة في النص، رجوع بنعومة، ورسمة معدن/مطاط جديدة.
-- راديو بـ 4 محطات أطفال بطابع مصري (بلدي بأكورديون، تهويدة ناي، مقسوم بمزمار، زفّة) + المحطات القديمة. `python3 tools/make_audio.py kids` يعيد توليدهم.
+## Android build
+1. **GitHub Actions** (recommended, same flow as your Flutter project): push this folder to a repo → *Actions → Build Android APK (Godot 4)* → download the APK artifact.
+   Uses your existing `signing/debug.keystore`; package id is `com.crazytuktuk.tuktuk3d`, so it installs **next to** the Flutter game.
+2. **Godot editor**: *Editor → Manage Export Templates* (download 4.3), set Android SDK + JDK in *Editor Settings → Export → Android*, then *Project → Export → Android → Export Project*. `export_presets.cfg` is already filled in (arm64-v8a, landscape, immersive, GLES3).
 
-- توكتوك جديد: **توكتوك كوكو** 🐻 (وش مبتسم وودان وأنتينا) من اختيار الموديلات.
-- الأسماء بتكتبها بنفسك: زرار ✏️ جنب اسم السواق وتحت اختيار التوكتوك (وفيه "الاسم الأصلي" للرجوع).
-- العربيات بقت 3 بس على الطريق.
-
-- مركبات جديدة تقدر تختارها: عجلة عيش 🚲، موتوسيكل 🏍️، اسكوتر 🛵، جرار 🚜، تريلة 🚛، أتوبيس، هاتشباك، فيات 128، ملاكي، تاكسي، جيب، ربع نقل، ميكروباص. لكل واحدة سرعة وتسارع وتحكم وحجم مختلف.
-- نفس المركبات (عجلة وموتوسيكل واسكوتر وجرار وتريلة وهاتشباك وجيب وفيات) بتظهر في الشارع كزحمة.
-- `python3 tools/make_sprites.py <اسم>` يعيد رسم موديل واحد (الموديلات الجديدة في `tools/models2.py`).
-
-## النسخة 5 - الجزء التاني
-- **البنزين:** كل مركبة ليها تانك وسعر تعبئة (العجلة من غير موتور). العداد فوق، ولما يخلص الموتور بيقف. محطات بنزين على جنب الطريق: وقّف جنبها واضغط **تعبئة** (بتتخصم من محفظتك). لو خلص في نص الطريق فيه بنزين طوارئ بـ 90 جنيه.
-- **الفلوس محفوظة:** المحفظة بتتحفظ بين الجلسات. **الورشة والإكسسوارات** من القايمة: قطع غيار (محرك/كاوتش/فرامل/تانك/مساعدين، 3 مستويات) + تصليح (الخبطات بتقلل الحالة والسرعة) + إكسسوارات (عين حسد، علم، ملصق، زينة، نيون، جناح، لمبة سقف) لأي مركبة.
-- **الركاب بيبانوا جوه المركبة** (ورا السواق في الموتوسيكل والاسكوتر، وعلى الرفارف في الجرار، ومن الشباك في العربيات).
-- **الوقت:** دقيقتين / 5 / 15 / 20 / 30 دقيقة / ساعة / ساعتين / مفتوح.
-- **قيادة حرة زي GTA:** مفيش زراير لف ولا أسهم افتراضياً. بتلف في أي تقاطع بالدريكسيون (لف ناحية الشارع الجانبي)، وفي مفرق الـ T بتلف على الجنب اللي إنت فيه. الأسهم والزراير ممكن تشغّلها من قايمة الإيقاف.
-- **أماكن جديدة:** أراضي زراعية (زرع وقش وأعمدة كهربا)، وطرق **ترابية** و**بلاط** و**أسفلت** (الترابي أبطأ وأوعر والمساعدين بتفرق).
-- **طيارة ركاب وهليكوبتر:** بتعدّي فوق الطريق وبتنزل في مهابط وهليبورتات على جنب الطريق وبتقلّع تاني.
-- `python3 tools/make_anchors.py` يعيد حساب أماكن الركاب والإكسسوارات بعد أي تعديل على الموديلات.
-
-## تعديل اللعبة
-- السواقين والألوان: `lib/models.dart`
-- المدينة (6×6 تقاطع، الأحياء): `lib/citymap.dart`
-- قواعد اللعب والمرور والفلوس: `lib/game.dart`
-- الرسم: `lib/painters.dart`
-
-## إعادة توليد الأصول (اختياري، Python + numpy + pillow)
+## What is where
 ```
-python3 tools/make_sprites.py   # موديلات 3D للمواصلات (التوكتوك الأبي في tools/models.py:build_ape) -> assets/sprites + lib/sprite_data.dart
-python3 tools/make_audio.py     # كل الأصوات والموسيقى -> assets/audio
-python3 tools/make_icon.py      # الأيقونة -> android_res + assets/icon
+assets/models/*.glb      ALL 18 original vehicles, exported from your 3D kit (tools/legacy_models) – real meshes, separate wheel nodes
+assets/audio/*           your original sounds + the 7 radio tracks (copied unchanged)
+scripts/data/            vehicle_defs.gd = port of models.dart (drivers, colours, vehicle stats); model_meta.gd = generated wheel layouts
+scripts/vehicle/         arcade_vehicle.gd (physics), vehicle_visual.gd (paint/driver colours, wheels), drive_input.gd
+scripts/camera/          chase_camera.gd
+scripts/world/           city_generator.gd (+ mesh_builder.gd), atmosphere.gd
+scripts/ui/              touch_controls.gd, hud.gd          scripts/audio/vehicle_audio.gd
+shaders/                 facade / road / pavement / ground (procedural – no texture files, so the APK stays small)
+tools/export_models.py   re-exports the .glb files from the legacy Python models
+tests/                   physics_test.gd, shot.gd, geom_stats.gd (headless checks, see below)
 ```
 
-## تعديلات النسخة الأخيرة
-- **الطيارة ✈️ والهليكوبتر 🚁** بقوا في اختيار المركبات وتقدر تلعب بيهم (بيطيروا فوق الطريق ولهم ضل).
-- **اللفّ يمين وشمال بالدريكسيون بس**: لفّ الدريكسيون شوية قبل المفرق وهتلف لوحدك. زراير اللف اتشالت.
-- **الطرق أوسع** (roadScale = 3.4).
+## Tuning (all in one place)
+* `scripts/config.gd` — city layout, base top speed, debug UI, fps counter.
+* `scripts/vehicle/arcade_vehicle.gd` — header constants: suspension travel, grip, steering lock, roll behaviour.
+* Performance knobs if a phone struggles: `project.godot → rendering/lights_and_shadows/directional_shadow/size` (2048 → 1024),
+  `Atmosphere.sun.directional_shadow_max_distance`, `GameConfig.NEAR_DETAIL_RANGE`, MSAA is off by default.
+
+## What was verified in the dev sandbox — and what was not
+Verified (Godot 4.3, headless + software OpenGL):
+* project imports with no script errors; all 18 models import with materials and wheels;
+* driving physics numbers (`tests/physics_test.gd`): 0→55 km/h ≈ 6 s, top ≈ 77 km/h, 22 m/s → stop in ≈ 29 m, U-turn radius ≈ 4 m (fits the 10 m streets), 3–4° body lean at full lock, no flipping in slalom/full-lock tests, identical for the three tuk-tuk models;
+* the real scene renders (screenshots above), ≈ 120k triangles / ≈ 250 draw calls per frame in the busiest view;
+* `--export-pack` for the Android preset works (6 MB pack).
+
+**Not verified: an actual APK build and real-device performance/feel.** There is no Android SDK or phone in the sandbox.
+The GitHub workflow follows the standard godot-ci recipe but has never been run. Please build, install, and tell me: fps, how the wheel/pedals feel, anything cut off on your screen.
+
+## Known limits of Stage 1 (by design)
+* Cars/bikes/buses exist as models + stats but only the three tuk-tuks are tuned and selectable.
+* Day/night is a static preview toggle; the animated cycle, traffic, pedestrians, fuel, garage, passengers, radio, voices, menus, saved progress are the next stages.
+* Shop signs are colour bands, not Arabic text yet (needs a bundled Arabic font — comes with the menus stage).

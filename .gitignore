@@ -1,9 +1,7 @@
-.dart_tool/
-.packages
+.godot/
 build/
-.flutter-plugins
-.flutter-plugins-dependencies
-pubspec.lock
-.idea/
-*.iml
-local.properties
+*.apk
+*.aab
+*.translation
+# keep the shared debug keystore (same key as the Flutter build, so updates install over each other)
+!signing/debug.keystore
