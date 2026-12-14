@@ -361,7 +361,7 @@ class Game {
   double nextPropZ = 0;
   double nextStationZ = 9000;
   double nextAirZ = 38000;
-  double nextFlyBy = 45; // ثواني لحد أول عبور في السما
+  double nextFlyBy = 8; // ثواني لحد أول عبور في السما
   final List<Aircraft> aircraft = [];
   double lastStationZ = -99999;
   double rpm = 0.15;
@@ -1181,15 +1181,18 @@ class Game {
             color: const Color(0xFF5C6166),
             color2: const Color(0xFFFFFFFF),
             seed: rnd.nextInt(1000)));
-        if (aircraft.length < 3) {
+        // الطيارة بتبدأ من قدامك (مش من ورا الكاميرا) وبتنزل على المهبط
+        final zs = max(az - (isStrip ? 24000.0 : 20000.0), playerZ + 5000);
+        final run = az - zs;
+        if (aircraft.length < 3 && run > 6000) {
           if (isStrip) {
-            aircraft.add(Aircraft(kind: 0, z: az - 27000, x: sx, alt: 4200, speed: 5400, phase: 0, stationZ: az, stationX: sx));
+            aircraft.add(Aircraft(kind: 0, z: zs, x: sx, alt: max(1400.0, 4200 * run / 24000), speed: 5000, phase: 0, stationZ: az, stationX: sx));
           } else {
-            aircraft.add(Aircraft(kind: 1, z: az - 22000, x: sx, alt: 1100, speed: 3800, phase: 0, stationZ: az, stationX: sx, rotorSpeed: 14));
+            aircraft.add(Aircraft(kind: 1, z: zs, x: sx, alt: max(500.0, 1100 * run / 20000), speed: 3400, phase: 0, stationZ: az, stationX: sx, rotorSpeed: 14));
           }
         }
       }
-      nextAirZ += 42000 + rnd.nextDouble() * 38000;
+      nextAirZ += 30000 + rnd.nextDouble() * 25000;
     }
     props.removeWhere((pr) => pr.z < pos - 6000);
   }
@@ -1248,12 +1251,15 @@ class Game {
     // عبور طيارة/هليكوبتر فوق الطريق كل فترة
     nextFlyBy -= dt;
     if (nextFlyBy <= 0) {
-      nextFlyBy = 55 + rnd.nextDouble() * 60;
+      nextFlyBy = 25 + rnd.nextDouble() * 25;
       if (aircraft.where((a) => a.phase == 4).isEmpty) {
+        // بتظهر قدامك من بعيد وإنت بتلحقها وبتعدّي تحتها
         if (rnd.nextBool()) {
-          aircraft.add(Aircraft(kind: 0, z: playerZ - 4000, x: 0, alt: 7000, speed: 9200, phase: 4));
+          aircraft.add(Aircraft(kind: 0, z: playerZ + 22000, x: 0, alt: 4200, speed: 3600, phase: 4));
+          _say('✈️ بص! طيارة فوق الطريق', 3.5);
         } else {
-          aircraft.add(Aircraft(kind: 1, z: playerZ - 3000, x: (rnd.nextDouble() - 0.5) * 0.8, alt: 700, speed: 6600, phase: 4, rotorSpeed: 16));
+          aircraft.add(Aircraft(kind: 1, z: playerZ + 15000, x: (rnd.nextDouble() - 0.5) * 0.8, alt: 650, speed: 2300, phase: 4, rotorSpeed: 16));
+          _say('🚁 هليكوبتر فوقنا!', 3.5);
         }
       }
     }
@@ -1458,8 +1464,8 @@ class Game {
     _pedJunctions.removeWhere((z) => z > j.zJ.round());
     nextPropZ = j.zJ;
     nextStationZ = max(lastStationZ + 12000, j.zJ + 4000) + rnd.nextDouble() * 8000;
-    nextAirZ = max(nextAirZ, j.zJ + 30000);
-    aircraft.removeWhere((a) => a.stationZ > j.zJ || a.phase == 4);
+    nextAirZ = min(nextAirZ, j.zJ + 16000 + rnd.nextDouble() * 10000);
+    aircraft.removeWhere((a) => a.stationZ > j.zJ);
     nextPedZ = j.zJ;
     playerX -= rel / roadW;
     playerX = playerX.clamp(-1.5, 1.5).toDouble();
