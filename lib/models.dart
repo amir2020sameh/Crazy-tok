@@ -188,5 +188,9 @@ const List<TukModel> tukModels = [
   TukModel('microbus', 'ميكروباص', 'microbus', desc: 'كبير وتقيل في اللف', speed: 1.0, accel: 0.8, handling: 0.85, width: 1.2, tank: 60, fullCost: 250),
   TukModel('tractor', 'جرار 🚜', 'tractor', desc: 'بطيء بس جامد', speed: 0.65, accel: 0.7, handling: 0.85, width: 1.3, tank: 60, fullCost: 260),
   TukModel('trailer', 'تريلة 🚛', 'trailer', desc: 'عملاقة.. تقيلة في التسارع واللف', speed: 0.95, accel: 0.5, handling: 0.6, width: 1.1, tank: 120, fullCost: 420),
+  TukModel('airliner', 'طيارة ركاب ✈️', 'airliner',
+      desc: 'بتطير فوق الطريق وبتمشي بسرعة.. اتحكم فيها بالدريكسيون', speed: 1.35, accel: 0.9, handling: 0.9, width: 1.5, tank: 200, fullCost: 600),
+  TukModel('heli', 'هليكوبتر 🚁', 'heli',
+      desc: 'خفيفة وسريعة في اللف وبتطير فوق الطريق', speed: 1.2, accel: 1.1, handling: 1.2, width: 1.0, tank: 90, fullCost: 380),
   TukModel('bus', 'أتوبيس 🚌', 'bus', desc: 'أكبر واحد في الشارع', speed: 0.85, accel: 0.6, handling: 0.65, width: 1.25, tank: 100, fullCost: 380),
 ];

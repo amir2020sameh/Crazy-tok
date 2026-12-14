@@ -771,7 +771,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
             ),
           ),
 
-          if (!showMap && !paused && !game.over && game.guideOn && game.nextJunction != null && game.speed > 0) ..._turnButtons(),
+          // اللفّ بقى بالدريكسيون بس (من غير زراير)
 
           // محطة بنزين
           if (!showMap && !paused && !game.over && game.stationNear != null)

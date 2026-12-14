@@ -7,7 +7,7 @@ export 'citymap.dart';
 
 // ثوابت الطريق (Pseudo-3D)
 const double segLen = 200; // طول القطعة
-const double roadScale = 2.4; // الطريق أوسع 2.4 مرة من النسخة القديمة (6 حارات)
+const double roadScale = 3.4; // الطريق أوسع 3.4 مرة من النسخة القديمة (6 حارات)
 // المشاة والمباني والعلامات بتفضل بحجم الطريق 1.6 مش 2.4
 const double worldK = 1.6 / roadScale;
 const double roadW = 1000 * roadScale; // نص عرض الطريق
@@ -1399,9 +1399,9 @@ class Game {
   void _junctionLogic(double dt) {
     final pz = playerZ;
     lean += ((steer * 0.8 + playerX * 0.5) - lean) * min(1.0, dt * 6);
-    if (steer > 0.5) {
+    if (steer > 0.2) {
       turnHold = turnHold > 0 ? turnHold + dt : dt;
-    } else if (steer < -0.5) {
+    } else if (steer < -0.2) {
       turnHold = turnHold < 0 ? turnHold - dt : -dt;
     } else {
       turnHold = 0;
@@ -1409,19 +1409,15 @@ class Game {
     if (speed <= 0) return;
     for (final j in List<Junction>.from(junctions)) {
       if (pz > j.zJ + 2600) continue;
-      if (pz < j.zJ - 4800) break;
+      if (pz < j.zJ - 5400) break;
       int want = 0;
-      final inWin = pz >= j.zJ - 2600 && pz <= j.zJ + 1400; // نافذة المفرق
+      final inWin = pz >= j.zJ - 4200 && pz <= j.zJ + 1800; // نافذة المفرق (واسعة عشان الدريكسيون لوحده يكفي)
       if (pendingTurn != 0) {
         want = pendingTurn;
-      } else if (inWin && steer > 0.42 && turnHold > 0.10) {
+      } else if (inWin && steer > 0.25 && turnHold > 0.05) {
         want = 1;
-      } else if (inWin && steer < -0.42 && turnHold < -0.10) {
+      } else if (inWin && steer < -0.25 && turnHold < -0.05) {
         want = -1;
-      } else if (pz >= j.zJ - 1100 && lean < -0.35) {
-        want = -1;
-      } else if (pz >= j.zJ - 1100 && lean > 0.35) {
-        want = 1;
       } else if (!j.avail.contains(0) && pz >= j.zJ - 1300 && j.avail.length == 2) {
         // مفرق على شكل T (مفيش مستقيم): بنلف على الجنب اللي إنت فيه
         final w = playerX >= 0 ? 1 : -1;

@@ -521,11 +521,14 @@ class GamePainter extends CustomPainter {
       );
     }
 
+    final isAir = g.tukSprite == 'airliner' || g.tukSprite == 'heli';
     // عادم وتراب
-    _puffs(canvas, w / 2, gy, tw, sp);
+    if (!isAir) _puffs(canvas, w / 2, gy, tw, sp);
 
     final blink = g.invuln > 0 && (g.clock * 14).floor() % 2 == 0;
-    if (!blink) {
+    if (!blink && isAir) {
+      _drawPlayerAircraft(canvas, g, w / 2, gy, tw, night);
+    } else if (!blink) {
       final bounce = (math.sin(g.clock * 38) * 2.2 * sp).abs();
       canvas.save();
       canvas.translate(0, -bounce);
@@ -724,6 +727,54 @@ class GamePainter extends CustomPainter {
         }
       }
     }
+  }
+
+  /// الطيارة / الهليكوبتر لما تكون هي المركبة اللي اخترتها: بتطير فوق الطريق وليها ضل على الأرض
+  void _drawPlayerAircraft(Canvas canvas, Game g, double cx, double gy, double tw, double night) {
+    final heli = g.tukSprite == 'heli';
+    final hover = tw * (heli ? 0.30 : 0.22) + math.sin(g.clock * 2.4) * tw * 0.012;
+    final sp = (g.speed / g.maxSpeed).clamp(0.0, 1.0).toDouble();
+    final sx = cx + g.steer * tw * 0.04;
+    // ضل على الطريق
+    final shW = tw * (heli ? 0.9 : 1.05);
+    canvas.drawOval(Rect.fromCenter(center: Offset(sx, gy + 2), width: shW, height: shW * 0.16), Paint()..color = const Color(0x66000000));
+    final y = gy - hover;
+    drawVehicle(canvas, g.tukSprite, 0, sx, y, tw, g.tukColor, shadow: 0, tilt: g.steer * 0.16 * (0.4 + 0.6 * sp), acc: g.accessories, clock: g.clock, night: night);
+    final m1 = <double>[];
+    final hub = spriteAnchorPoint(g.tukSprite, 0, 'roof', sx, y, tw, m1);
+    if (hub == null || m1.isEmpty) return;
+    final mpx = m1.first;
+    final p = Paint()..isAntiAlias = true;
+    if (heli) {
+      final R = 4.6 * mpx;
+      p
+        ..style = PaintingStyle.fill
+        ..color = const Color(0x2E28282C);
+      canvas.drawOval(Rect.fromCenter(center: hub, width: R * 2, height: R * 0.36), p);
+      p
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.0, mpx * 0.10)
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0x961E1E22);
+      for (int b = 0; b < 2; b++) {
+        final ang = g.clock * 38 + b * math.pi / 2;
+        final e = Offset(math.cos(ang) * R, math.sin(ang) * R * 0.18);
+        canvas.drawLine(hub - e, hub + e, p);
+      }
+    }
+    // أنوار الملاحة
+    p.style = PaintingStyle.fill;
+    final lr = math.max(1.4, mpx * (heli ? 0.18 : 0.5));
+    void lamp(Offset? at, Color c) {
+      if (at == null) return;
+      p
+        ..blendMode = BlendMode.plus
+        ..color = c.withAlpha(night > 0.1 ? 230 : 150);
+      canvas.drawCircle(at, lr, p);
+      p.blendMode = BlendMode.srcOver;
+    }
+    lamp(spriteAnchorPoint(g.tukSprite, 0, 'roofL', sx, y, tw, null), const Color(0xFFFF1744));
+    lamp(spriteAnchorPoint(g.tukSprite, 0, 'roofR', sx, y, tw, null), const Color(0xFF00E676));
   }
 
   void _drawAircraft(Canvas canvas, Aircraft a, double cx, double cy, double cw, double night, double clock) {
