@@ -3,6 +3,10 @@ extends Node3D
 ## and (Stage 2) fills the streets with traffic, traffic lights and pedestrians.
 
 const KB_STEER_RATE := 3.2
+const VEHICLE_LABELS := {
+	"ape": "Tuk-tuk (Ape)", "tuk": "Tuk-tuk", "koko": "Tuk-tuk (Koko)", "moto": "Motorcycle", "scooter": "Scooter",
+	"hatch": "Hatchback", "fiat": "Fiat 128", "sedan": "Sedan", "taxi": "Taxi", "suv": "SUV", "pickup": "Pickup", "microbus": "Microbus",
+}
 
 @onready var city: CityGenerator = $City
 @onready var cam: ChaseCamera = $Camera
@@ -122,6 +126,8 @@ func _on_debug_action(a: String) -> void:
 		"vehicle":
 			model_index = (model_index + 1) % VehicleDefs.stage1_models().size()
 			_respawn_in_place()
+			var gid: String = VehicleDefs.stage1_models()[model_index]["glb"]
+			hud.toast("%s  (%d/%d)" % [VEHICLE_LABELS.get(gid, gid), model_index + 1, VehicleDefs.stage1_models().size()], Color(1, 0.9, 0.5))
 		"color":
 			color_index = (color_index + 1) % VehicleDefs.COLORS.size()
 			if vehicle:

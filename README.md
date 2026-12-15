@@ -96,6 +96,31 @@ Verified headless: `tests/daynight_test.gd` (night level / sun elevation / headl
 
 Verified headless: `tests/gameplay_test.gd` (fresh game, fuel burn, refuelling cost = litres x price, pickup, on-time fare + tip, late fare >= 40 %, next passenger, tow when empty) and screenshots `tests/shot_stage4.gd`. Not verified on a phone: balance / feel of the economy.
 
+## Phase 1 of the vehicle brief — drivable car and motorcycle (new)
+
+Twelve of the original vehicles are now selectable and drivable, with handling that depends on the vehicle type
+(`ArcadeVehicle.kind`, derived from the wheel count in `ModelMeta`):
+
+| kind | vehicles | how it drives |
+|---|---|---|
+| `three` | Ape, Tuk, Koko tuk-tuks | unchanged from Stage 1 (single front wheel, rear drive) |
+| `four`  | hatch, fiat, sedan, taxi, suv, pickup, microbus | front steering, rear drive, ~25 % more engine pull than a tuk-tuk, weight transfer from the suspension |
+| `two`   | moto, scooter | a roll controller leans the bike into corners (lean = atan(lateral accel / g), max 32°), keeps it upright when stopped; steering is limited at speed so the bike turns by leaning |
+
+Switch vehicle in game with the debug **V** key / on-screen debug button; the vehicle name is shown as a toast.
+Bus, trailer, tractor, bicycle, airliner and helicopter are intentionally still not selectable (later phases).
+
+Tests (run with the Godot 4.3 editor binary, headless):
+```
+godot --headless --fixed-fps 60 --path . --script res://tests/physics_test.gd -- sedan      # any model id
+godot --headless --fixed-fps 60 --path . --script res://tests/lean_dir_test.gd -- moto      # bike leans INTO the turn
+godot --headless --fixed-fps 60 --path . --script res://tests/smoke_vehicles.gd             # all 12 in the real city scene
+```
+Verified in the sandbox: all 12 vehicles run the full physics suite and the city smoke test without script errors or
+tipping over; bike lean direction matches turn direction. NOT verified: how it feels with a thumb on a phone screen,
+the Android export of this version, frame rate on a real device, and the bike's handlebars (only the front wheel
+turns visually, the fork/handlebar mesh is part of the body).
+
 ## Known limits of Stage 1 (by design)
 * Cars/bikes/buses exist as models + stats but only the three tuk-tuks are tuned and selectable.
 * Day/night is a static preview toggle; the animated cycle, traffic, pedestrians, fuel, garage, passengers, radio, voices, menus, saved progress are the next stages.

@@ -41,6 +41,12 @@ class Wheel:
 	var dbg_fy: float = 0.0
 	var dbg_fx: float = 0.0
 
+## "two" = motorcycle / scooter (balanced by a lean controller), "three" = tuk-tuk, "four" = car / van / pickup
+var kind: String = "three"
+var wheelbase: float = 2.0
+var lean_max: float = deg_to_rad(32.0)
+var lean_angle: float = 0.0      # + = leaning to the right (two-wheelers only; read by HUD / audio if wanted)
+
 var model: Dictionary = {}
 var driver: Dictionary = {}
 var controls: DriveInput = DriveInput.new()
@@ -83,6 +89,8 @@ func setup(model_def: Dictionary, driver_def: Dictionary, tint: Color) -> void:
 	model = model_def
 	driver = driver_def
 	var meta: Dictionary = ModelMeta.DATA[model["glb"]]
+	var wl: Array = meta["wheels"]
+	kind = "two" if wl.size() == 2 else ("three" if wl.size() == 3 else "four")
 
 	mass_kg = model["mass"]
 	mass = mass_kg
@@ -111,9 +119,15 @@ func setup(model_def: Dictionary, driver_def: Dictionary, tint: Color) -> void:
 	grip_front = 1.12 * (0.92 + 0.08 * hnd) * (1.0 + 0.06 * upgrades["tires"])
 	grip_rear = 1.16 * (0.92 + 0.08 * hnd) * (1.0 + 0.06 * upgrades["tires"])
 	steer_lock = deg_to_rad(38.0) * clampf(0.85 + 0.15 * hnd, 0.7, 1.25)
+	match kind:
+		"four":
+			engine_accel *= 1.25                  # cars pull harder than a 3-wheeler
+		"two":
+			steer_lock = deg_to_rad(30.0) * clampf(0.85 + 0.15 * hnd, 0.7, 1.25)
+			steer_speed_ref = 4.5                 # bikes steer very little at speed (the lean does the turning)
+			roll_hack = 1.0                       # tyre forces act at COM height: the lean controller owns the roll axis
 
 	# ---- wheels
-	var wl: Array = meta["wheels"]
 	var min_z := 1e9
 	var max_z := -1e9
 	for w in wl:
@@ -131,7 +145,8 @@ func setup(model_def: Dictionary, driver_def: Dictionary, tint: Color) -> void:
 		rear_ids = []
 		for i in range(1, wl.size()):
 			rear_ids.append(i)
-	var front_share := 0.28 if front_ids.size() == 1 else 0.5
+	wheelbase = maxf(max_z - min_z, 0.5)
+	var front_share := 0.45 if kind == "two" else (0.28 if front_ids.size() == 1 else 0.5)
 	var com_z := 0.0
 	for i in wl.size():
 		var wd := Wheel.new()
@@ -158,6 +173,8 @@ func setup(model_def: Dictionary, driver_def: Dictionary, tint: Color) -> void:
 	var bmax: Vector3 = meta["bmax"]
 	var box := BoxShape3D.new()
 	var bw := (bmax.x - bmin.x) * 0.94
+	if kind == "two":
+		bw = 0.55                                 # handlebars are wide, the body is not: keeps the box off the ground when leaning
 	var bl := (bmax.z - bmin.z) * 0.96
 	var y0 := 0.34
 	var y1 := minf(bmax.y, 1.55) if model["glb"] in ["ape", "tuk", "koko"] else bmax.y * 0.94
@@ -372,8 +389,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if spd > 0.1:
 		state.apply_central_force(-v * spd * 0.30 * (mass_kg / 420.0) ** 0.7)
 
+	# ---- two-wheelers: lean into corners, stay upright when standing still
+	if kind == "two":
+		if grounded_wheels >= 1:
+			_balance_two_wheeler(state, b, fwd, w_ang, abs_fwd)
 	# ---- anti-roll assist: gently pushes the body back upright once it leans a lot
-	if grounded_wheels >= 2:
+	elif grounded_wheels >= 2:
 		var roll_err := up.cross(Vector3.UP).dot(fwd)
 		var pitch_err := up.cross(Vector3.UP).dot(b.x)
 		var lean := absf(roll_err)
@@ -390,6 +411,22 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		flipped_time = 0.0
 
 	_last_v = v + state.total_gravity * dt
+
+
+## Arcade motorcycle balance: a damped spring drives the roll angle towards the lean a real rider would use
+## for the current steering angle and speed (lean = atan(lateral acceleration / g)), and cancels the gravity
+## torque that would otherwise tip a standing bike over.  Steering itself still comes from the front tyre.
+func _balance_two_wheeler(state: PhysicsDirectBodyState3D, b: Basis, fwd: Vector3, w_ang: Vector3, spd: float) -> void:
+	lean_angle = asin(clampf(-b.x.y, -1.0, 1.0))                  # + = right
+	var a_lat := spd * spd * tan(steer_angle) / wheelbase         # + = turning left
+	var a_max := grip_front * GRAVITY * 0.9
+	a_lat = clampf(a_lat, -a_max, a_max)
+	var target := clampf(-atan(a_lat / GRAVITY), -lean_max, lean_max)
+	var roll_rate := w_ang.dot(fwd)                               # + = rolling to the right
+	var wn := 13.0                                                # rad/s: how fast the bike follows the lean target
+	var torque := inertia.z * (wn * wn * (target - lean_angle) - 2.0 * 0.85 * wn * roll_rate)
+	torque -= mass_kg * GRAVITY * com_height * sin(lean_angle)
+	state.apply_torque(fwd * torque)
 
 
 func rear_share() -> float:
