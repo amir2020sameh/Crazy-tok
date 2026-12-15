@@ -17,6 +17,7 @@ const UPPER_TRAVEL := 0.14       # how far a wheel can compress from its design 
 const LOWER_TRAVEL := 0.12       # how far it can droop below it (m)
 const STATIC_SAG := 0.06         # spring compression under the vehicle's own weight (m)
 const WORLD_MASK := 1
+const TRAFFIC_LAYER := 4         # AI vehicles live on physics layer 3: the body collides with them, the wheel rays ignore them
 
 class Wheel:
 	extends RefCounted
@@ -93,7 +94,7 @@ func setup(model_def: Dictionary, driver_def: Dictionary, tint: Color) -> void:
 	linear_damp = 0.0
 	angular_damp = 0.35
 	collision_layer = 2
-	collision_mask = WORLD_MASK
+	collision_mask = WORLD_MASK | TRAFFIC_LAYER
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.08
 	pm.bounce = 0.12

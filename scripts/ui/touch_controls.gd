@@ -10,6 +10,7 @@ extends Control
 
 signal camera_drag(delta: Vector2)
 signal reset_pressed
+signal radio_pressed
 signal debug_action(name: String)   # on-screen preview buttons: vehicle / color / night / driver
 
 const WHEEL_R := 118.0
@@ -48,6 +49,9 @@ func _rev_center() -> Vector2:
 func _reset_center() -> Vector2:
 	return Vector2(size.x - 52.0, 52.0)
 
+func _radio_center() -> Vector2:
+	return Vector2(size.x - 52.0, 124.0)
+
 const DEBUG_BUTTONS := ["vehicle", "color", "night", "driver"]
 const DEBUG_LABELS := ["V", "C", "N", "D"]
 
@@ -66,6 +70,8 @@ func _zone_at(p: Vector2) -> String:
 		return "reverse"
 	if p.distance_to(_reset_center()) < 42.0:
 		return "reset"
+	if p.distance_to(_radio_center()) < 40.0:
+		return "radio"
 	if GameConfig.DEBUG_KEYS:
 		for i in DEBUG_BUTTONS.size():
 			if p.distance_to(_debug_center(i)) < 30.0:
@@ -89,6 +95,8 @@ func _input(event: InputEvent) -> void:
 					reverse_on = not reverse_on
 				"reset":
 					reset_pressed.emit()
+				"radio":
+					radio_pressed.emit()
 				_:
 					if z.begins_with("dbg_"):
 						debug_action.emit(z.substr(4))
@@ -177,6 +185,7 @@ func _draw() -> void:
 	_round_button(_horn_center(), 44.0, "HORN", _pressed["horn"], Color(0.9, 0.65, 0.1))
 	_round_button(_rev_center(), 44.0, "R", reverse_on, Color(0.2, 0.45, 0.85))
 	_round_button(_reset_center(), 30.0, "↺", false, Color(0.3, 0.3, 0.35))
+	_round_button(_radio_center(), 30.0, "♪", false, Color(0.55, 0.3, 0.6))
 	if GameConfig.DEBUG_KEYS:
 		for i in DEBUG_BUTTONS.size():
 			_round_button(_debug_center(i), 24.0, DEBUG_LABELS[i], false, Color(0.25, 0.25, 0.3))

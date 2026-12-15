@@ -13,7 +13,7 @@ var _mats: Dictionary = {}          # material name -> Array[StandardMaterial3D]
 var model_id: String = ""
 
 
-func build(glb_name: String, tint: Color, driver: Dictionary) -> void:
+func build(glb_name: String, tint: Color, driver: Dictionary, with_headlights: bool = true) -> void:
 	model_id = glb_name
 	var ps: PackedScene = load("res://assets/models/%s.glb" % glb_name)
 	var root: Node3D = ps.instantiate()
@@ -42,8 +42,9 @@ func build(glb_name: String, tint: Color, driver: Dictionary) -> void:
 	if _body:
 		_paint(_body, tint, driver)
 		_body.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	# headlights (off by day)
-	for sx in [-0.28, 0.28]:
+	# headlights (off by day).  Traffic vehicles skip the real spot lights (too expensive for 20+ cars on a phone)
+	# and use the glow of their emissive lamp materials instead, see set_glow().
+	for sx in ([-0.28, 0.28] if with_headlights else []):
 		var sl := SpotLight3D.new()
 		sl.position = Vector3(sx, 0.8, -2.1)
 		sl.rotation_degrees = Vector3(-6, 0, 0)
@@ -61,6 +62,22 @@ func build(glb_name: String, tint: Color, driver: Dictionary) -> void:
 func set_headlights(on: bool) -> void:
 	for l in _headlights:
 		l.visible = on
+
+
+## Brightness of the emissive head/tail lamp materials (night traffic).
+func set_glow(energy: float) -> void:
+	for k in _mats:
+		if String(k).begins_with("light"):
+			for m in _mats[k]:
+				m.emission_energy_multiplier = energy
+
+
+## Meshes further away than `r` metres are not drawn at all (saves draw calls for distant traffic).
+func limit_range(r: float) -> void:
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visibility_range_end = r
+		(mi as MeshInstance3D).visibility_range_end_margin = 20.0
+		(mi as MeshInstance3D).visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 
 func set_tint(tint: Color) -> void:

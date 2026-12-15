@@ -17,3 +17,33 @@ const ROAD_STUB := 220.0             # roads keep going this far beyond the city
 
 # --- vehicle ---
 const BASE_TOP_SPEED := 24.0         # m/s (~86 km/h) for a 1.0 speed multiplier, like baseMax in game.dart
+
+# --- Stage 2: living city ---
+const TRAFFIC_COUNT := 22            # AI vehicles alive at once (they are recycled around the player). Lower on weak phones.
+const TRAFFIC_LANE_SPEED := 11.0     # m/s (~40 km/h) cruising speed of a normal car in the city
+const TRAFFIC_LIGHTS := true         # traffic lights on the inner junctions
+const PED_COUNT := 70                # pedestrians alive at once (recycled around the player)
+const PEDESTRIANS_REACT := true      # a pedestrian hit by the player stumbles, falls and gets up again (no gore)
+
+# --- Stage 3: day / night + radio ---
+const DAY_NIGHT_CYCLE := true        # false = time stands still (use START_HOUR)
+const DAY_LENGTH_SEC := 480.0        # real seconds for one full 24 h day (8 minutes)
+const START_HOUR := 15.5             # game starts in the late afternoon
+const RADIO_START_ON := true         # radio plays the first station when the game starts
+const RADIO_VOLUME_DB := -11.0
+
+# --- Stage 4: fuel, money, passengers ---
+# Numbers are first guesses built from the vehicle / driver data of the Flutter game (tank, full_cost, tips, extra_time).
+# Tune freely - nothing else depends on them.
+const START_MONEY := 100.0           # EGP in the wallet at the start
+const FUEL_L_PER_KM := 1.0           # litres per km for an 8 L tuk-tuk (bigger tanks burn more: x sqrt(tank / 8))
+const FUEL_IDLE_L_PER_S := 0.004     # engine running, not moving
+const REFUEL_L_PER_S := 4.0          # pump speed
+const FARE_BASE := 10.0              # EGP per trip
+const FARE_PER_M := 0.07             # EGP per metre of the trip (400 m -> 38 EGP)
+const TIP_MAX_SHARE := 0.30          # extra tip (x driver "tips" factor) for arriving early
+const TRIP_SPEED_ALLOWANCE := 7.0    # m/s used to compute the time limit of a trip
+const TRIP_EXTRA_SECONDS := 25.0     # + driver extra_time
+const CRASH_PENALTY := 2.0           # EGP deducted from the fare for every hard bump during the ride
+const TOW_COST := 30.0               # EGP, when you run dry and nobody helps you
+const PASSENGERS_ON := true

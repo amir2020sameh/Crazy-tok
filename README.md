@@ -1,4 +1,4 @@
-# Crazy Tuk-Tuk 3D — Stage 1
+# Crazy Tuk-Tuk 3D — Stages 1-4 (drive, living city, day/night + radio, fuel + passengers)
 
 The Godot 4 rebuild of *Crazy Tuk-Tuk*. Real 3D (no sprites): a drivable tuk-tuk with raycast-suspension physics,
 an Egyptian city district built from real geometry, a GTA-style chase camera and Android touch controls.
@@ -41,7 +41,7 @@ tests/                   physics_test.gd, shot.gd, geom_stats.gd (headless check
 ```
 
 ## Tuning (all in one place)
-* `scripts/config.gd` — city layout, base top speed, debug UI, fps counter.
+* `scripts/config.gd` — city layout, base top speed, debug UI, fps counter, traffic / pedestrian counts and lights.
 * `scripts/vehicle/arcade_vehicle.gd` — header constants: suspension travel, grip, steering lock, roll behaviour.
 * Performance knobs if a phone struggles: `project.godot → rendering/lights_and_shadows/directional_shadow/size` (2048 → 1024),
   `Atmosphere.sun.directional_shadow_max_distance`, `GameConfig.NEAR_DETAIL_RANGE`, MSAA is off by default.
@@ -55,6 +55,46 @@ Verified (Godot 4.3, headless + software OpenGL):
 
 **Not verified: an actual APK build and real-device performance/feel.** There is no Android SDK or phone in the sandbox.
 The GitHub workflow follows the standard godot-ci recipe but has never been run. Please build, install, and tell me: fps, how the wheel/pedals feel, anything cut off on your screen.
+
+
+## Stage 2 — the living city (new)
+![traffic](docs/screenshots/s2_traffic.png)
+![junction](docs/screenshots/s2_junction_lights.png)
+![pedestrians](docs/screenshots/s2_pedestrians.png)
+
+* **Traffic lights** on the 24 inner junctions (`scripts/traffic/traffic_lights.gd`): shared 26 s cycle (green 9.5 s, yellow 2 s, all-red 1.5 s), 7 draw calls for the whole city.
+* **AI traffic** (`scripts/traffic/`): 22 vehicles using your ORIGINAL models - tuk-tuks, taxis, sedans, hatchbacks, Fiat 128, SUV, pickup, microbuses, buses, motorcycles, scooters, bread bikes. They drive on the **right**, follow the lane network (`scripts/world/road_network.gd`, built from the real roads), stop at red lights, keep a safe gap, slow for corners, yield before turning left, peel off right at the roundabout, and honk if you block them. Buses avoid tight street corners. They are physical: your tuk-tuk bumps into them.
+* **Recycling**: only `GameConfig.TRAFFIC_COUNT` / `PED_COUNT` exist at any time; whoever is far behind and off screen is moved to a free spot ahead, so the whole district feels busy wherever you drive.
+* **Pedestrians** (`scripts/pedestrians/`): 70 people (men, men in galabeya, women in abaya + headscarf, children) walk the real sidewalks, pause and turn around. One MultiMesh per type + a vertex-shader walk cycle = 3 draw calls. If you hit one they stumble, fall and get up again (no gore) and you lose a little speed (`GameConfig.PEDESTRIANS_REACT`).
+* **Sound**: 3D engine loops on the 4 nearest vehicles, 3D horns (your horn.wav / horn_car.wav / horn_bus.wav). **Night**: traffic lamps glow (N button).
+
+**Verified in the dev sandbox (Godot 4.3, headless)** - `tests/traffic_test.gd` (14 seeds x 90 s game time): no NaN, no red-light running, no overlapping vehicles, nobody permanently stuck (longest wait = one red phase + a left turn); `--crash`: the player bumps into a parked traffic car and does not drive through it; player physics unchanged (`tests/physics_test.gd`). Screenshots rendered with software OpenGL (`tests/shot_stage2.gd`): 350-600 draw calls, 170-250k triangles per frame.
+
+**Not verified:** real phone fps. The busiest views are ~100-300 draw calls heavier than Stage 1. If your phone struggles, lower `TRAFFIC_COUNT` (22 -> 12) and `PED_COUNT` (70 -> 40) in `scripts/config.gd` first.
+
+Stage 2 limits (by design): pedestrians stay on their block's sidewalks (no street crossing yet); traffic does not react to pedestrians or sirens; the garage / customisation, menus, voices and saved progress are the next stages.
+
+
+## Stage 3 — day / night cycle + radio (new)
+![day and night](docs/screenshots/s3_daynight.png)
+
+* **Continuous 24 h cycle** (`scripts/world/atmosphere.gd`): the sun travels east -> west (sunrise 06:00, sunset 18:00), orange dawn / dusk sky, shadows follow the sun, lit windows and street lamps fade in at dusk. One game day = `GameConfig.DAY_LENGTH_SEC` = 8 real minutes; the game starts at 15:30 (`START_HOUR`); `DAY_NIGHT_CYCLE = false` freezes time. The clock is shown top-left under the fps counter.
+* **Automatic lights**: your headlights switch on at dusk (with hysteresis, no flicker) and every traffic vehicle's lamps glow with the darkness.
+* **Radio** (`scripts/audio/radio.gd`): your 7 original tracks as stations (Baladi, Nay, Yalla, Zaffa, Shaabi, Calm, Road Mix) + off. Tap the purple **♪** button (top right, under the reset button) or press **M** to switch; the station name appears on screen. Stations keep "playing" while you listen to another one, like real radio. `RADIO_START_ON` / `RADIO_VOLUME_DB` in `config.gd`.
+* **N button / key**: now jumps between noon and late evening; the cycle simply continues from there.
+
+Verified headless: `tests/daynight_test.gd` (night level / sun elevation / headlights at 14 times of day, radio sequence + looping, the clock advances 3 h in 60 s) and screenshots at dawn / noon / sunset / dusk / night (`tests/shot_stage3.gd`). Not verified: how the tracks sound on a phone speaker, and mobile fps (the cycle itself costs almost nothing: 5 light updates per second).
+
+
+## Stage 4 — fuel, money, passengers (new)
+![gameplay](docs/screenshots/s4_gameplay.png)
+
+* **Fuel** (`scripts/game/gameplay.gd`): the tank size and refill price come from your vehicle data (`tank`, `full_cost` -> 11.25 EGP per litre for the 8 L tuk-tuk). It burns with distance (about 1-1.3 L/km, bigger vehicles burn more) and a little when idling. Bar + litres top-left; the bar blinks red under 15 % and the arrow then points to the nearest station. Empty = the engine dies; after 5 s standing still you are **towed** to a station with 2 L for 30 EGP.
+* **Gas stations** (`scripts/game/gas_station.gd`): two stations on the main avenue (east of the roundabout on the south side, west of it on the north side, i.e. in the lane you drive in) with pump island, striped canopy and a tall FUEL sign. Stop in the marked lane below ~9 km/h: the tank fills automatically and you pay the pump price. The game starts right at the first station.
+* **Passengers**: a yellow light column + a person at the kerb; stop within ~8 m (below 11 km/h) to pick him up, then follow the arrow to the **green** column. The arrow at the top centre always points to the current target (distance in metres). **Fare** = 10 EGP + 0.07 EGP per metre; there is a **time limit** (distance / 7 m/s + 25 s + the driver's `extra_time`); arriving early adds a **tip** (up to 30 % x the driver's `tips` factor, so Reem earns more); arriving late cuts the fare by up to 60 %; every hard bump during the ride costs 2 EGP. Money (EGP) is shown top-left, sounds are your pickup / cash / tick / gameover files.
+* All numbers are in `GameConfig` (`START_MONEY`, `FARE_*`, `TIP_MAX_SHARE`, `FUEL_*`, `TOW_COST`, `PASSENGERS_ON`) - they are first guesses from your data, not copied from the Flutter rules (the Flutter source was not part of the upload). Send `game.dart` and I will port the real formulas.
+
+Verified headless: `tests/gameplay_test.gd` (fresh game, fuel burn, refuelling cost = litres x price, pickup, on-time fare + tip, late fare >= 40 %, next passenger, tow when empty) and screenshots `tests/shot_stage4.gd`. Not verified on a phone: balance / feel of the economy.
 
 ## Known limits of Stage 1 (by design)
 * Cars/bikes/buses exist as models + stats but only the three tuk-tuks are tuned and selectable.

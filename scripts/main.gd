@@ -1,5 +1,6 @@
 extends Node3D
-## Stage 1 game root: builds the district, spawns the player's tuk-tuk, wires input -> vehicle -> camera -> HUD.
+## Game root: builds the district, spawns the player's tuk-tuk, wires input -> vehicle -> camera -> HUD,
+## and (Stage 2) fills the streets with traffic, traffic lights and pedestrians.
 
 const KB_STEER_RATE := 3.2
 
@@ -12,6 +13,10 @@ const KB_STEER_RATE := 3.2
 var vehicle: ArcadeVehicle
 var audio: VehicleAudio
 var atmo: Atmosphere
+var traffic: TrafficManager
+var peds: PedestrianManager
+var radio: RadioPlayer
+var gameplay: Gameplay
 var model_index := 0
 var color_index := 0
 var driver_index := 0
@@ -19,6 +24,7 @@ var night_on := false
 var _kb_steer := 0.0
 var _loading: Control
 var _bar: ProgressBar
+var _load_lbl: Label
 var ready_to_drive := false
 
 
@@ -28,13 +34,40 @@ func _ready() -> void:
 	atmo = Atmosphere.new()
 	add_child(atmo)
 	atmo.setup(self, city)
+	atmo.night_changed.connect(_on_night_changed)
 	touch.camera_drag.connect(func(d: Vector2): cam.orbit(-d.x * 0.006, d.y * 0.004))
 	touch.reset_pressed.connect(func(): if vehicle: vehicle.request_reset())
 	touch.debug_action.connect(_on_debug_action)
 	city.progress.connect(func(f: float): _bar.value = f * 100.0)
 	await get_tree().process_frame
 	await city.generate(7)
+	atmo.set_time(atmo.hour)                 # push the current time of day into the freshly built city materials
 	_spawn_vehicle(Transform3D(Basis(Vector3.UP, city.spawn_yaw), city.spawn_point))
+	# Stage 2: living city (traffic lights + AI traffic + pedestrians)
+	_load_lbl.text = "Filling the streets..."
+	_bar.value = 0.0
+	var get_player := func(): return vehicle
+	traffic = TrafficManager.new()
+	traffic.name = "Traffic"
+	add_child(traffic)
+	traffic.setup(city, cam, get_player)
+	await traffic.populate(func(f: float): _bar.value = f * 90.0)
+	traffic.set_night_level(atmo.night)
+	peds = PedestrianManager.new()
+	peds.name = "Pedestrians"
+	add_child(peds)
+	peds.setup(city, cam, get_player)
+	peds.populate()
+	_bar.value = 100.0
+	radio = RadioPlayer.new()
+	radio.name = "Radio"
+	add_child(radio)
+	radio.station_changed.connect(func(_i: int, t: String): hud.show_radio(t))
+	touch.radio_pressed.connect(radio.next_station)
+	gameplay = Gameplay.new()
+	gameplay.name = "Gameplay"
+	add_child(gameplay)
+	gameplay.setup(city, cam, get_player, hud, self)
 	_loading.hide()
 	ready_to_drive = true
 
@@ -50,6 +83,7 @@ func _build_loading() -> void:
 	lbl.set_anchors_preset(Control.PRESET_CENTER)
 	lbl.position = Vector2(-150, -50)
 	bg.add_child(lbl)
+	_load_lbl = lbl
 	_bar = ProgressBar.new()
 	_bar.custom_minimum_size = Vector2(420, 22)
 	_bar.set_anchors_preset(Control.PRESET_CENTER)
@@ -93,10 +127,7 @@ func _on_debug_action(a: String) -> void:
 			if vehicle:
 				vehicle.visual.set_tint(VehicleDefs.argb(VehicleDefs.COLORS[color_index]["color"]))
 		"night":
-			night_on = not night_on
-			atmo.set_night(night_on)
-			if vehicle:
-				vehicle.visual.set_headlights(night_on)
+			atmo.set_night(not night_on)           # jumps to late evening / noon, the cycle then simply continues
 		"driver":
 			driver_index = (driver_index + 1) % VehicleDefs.DRIVERS.size()
 			_respawn_in_place()
@@ -111,7 +142,26 @@ func _respawn_in_place() -> void:
 	_spawn_vehicle(xf)
 
 
+func _on_night_changed(n: float) -> void:
+	var was := night_on
+	if n > 0.5:
+		night_on = true
+	elif n < 0.35:
+		night_on = false                        # hysteresis: headlights do not flicker around dusk
+	if night_on != was and vehicle:
+		vehicle.visual.set_headlights(night_on)
+	if traffic:
+		traffic.set_night_level(n)
+
+
+func _process(_dt: float) -> void:
+	if ready_to_drive:
+		hud.clock_text = atmo.clock_text()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_M and radio:
+		radio.next_station()
 	if not GameConfig.DEBUG_KEYS or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match (event as InputEventKey).keycode:
