@@ -1,12 +1,13 @@
 extends Node3D
-## Game root: builds the district, spawns the player's tuk-tuk, wires input -> vehicle -> camera -> HUD,
-## and (Stage 2) fills the streets with traffic, traffic lights and pedestrians.
+## Game root.  Flow:  start menu (choose vehicle / paint / accessories / fuel / music / settings)  ->  PLAY  ->  the city is
+## built with the chosen settings  ->  driving.  The on-screen menu button (or the Android back button) opens the same menu as a
+## pause menu; RESUME applies the changes (new vehicle, paint, accessories, fuel) and continues.
 
 const KB_STEER_RATE := 3.2
-const VEHICLE_LABELS := {
-	"ape": "Tuk-tuk (Ape)", "tuk": "Tuk-tuk", "koko": "Tuk-tuk (Koko)", "moto": "Motorcycle", "scooter": "Scooter",
-	"hatch": "Hatchback", "fiat": "Fiat 128", "sedan": "Sedan", "taxi": "Taxi", "suv": "SUV", "pickup": "Pickup", "microbus": "Microbus",
-}
+const AUTOSAVE_SEC := 10.0
+const QUALITY_SCALE := [0.7, 0.85, 1.0]
+const START_HOURS := [8.0, 13.0, 18.5, 22.0]
+const CAM_DIST_MULT := [0.8, 1.0, 1.3]
 
 @onready var city: CityGenerator = $City
 @onready var cam: ChaseCamera = $Camera
@@ -21,34 +22,77 @@ var traffic: TrafficManager
 var peds: PedestrianManager
 var radio: RadioPlayer
 var gameplay: Gameplay
+var menu: StartMenu
 var model_index := 0
-var color_index := 0
 var driver_index := 0
 var night_on := false
 var _kb_steer := 0.0
 var _loading: Control
 var _bar: ProgressBar
 var _load_lbl: Label
+var _autosave_t := 0.0
+var _world_started := false
 var ready_to_drive := false
 
 
 func _ready() -> void:
+	SaveData.load_all()
 	_setup_input_map()
+	_ensure_buses()
 	_build_loading()
 	atmo = Atmosphere.new()
 	add_child(atmo)
 	atmo.setup(self, city)
 	atmo.night_changed.connect(_on_night_changed)
-	touch.camera_drag.connect(func(d: Vector2): cam.orbit(-d.x * 0.006, d.y * 0.004))
+	touch.camera_drag.connect(func(d: Vector2): cam.orbit(-d.x * 0.006 * float(SaveData.setting("cam_sens")), d.y * 0.004 * float(SaveData.setting("cam_sens"))))
 	touch.reset_pressed.connect(func(): if vehicle: vehicle.request_reset())
 	touch.debug_action.connect(_on_debug_action)
+	touch.menu_pressed.connect(_open_pause_menu)
 	city.progress.connect(func(f: float): _bar.value = f * 100.0)
+	radio = RadioPlayer.new()
+	radio.name = "Radio"
+	add_child(radio)
+	radio.station_changed.connect(func(_i: int, t: String): hud.show_radio(t))
+	touch.radio_pressed.connect(radio.next_station)
+	menu = StartMenu.new()
+	menu.name = "StartMenu"
+	menu.radio = radio
+	ui.add_child(menu)
+	menu.play_pressed.connect(_on_play)
+	menu.settings_changed.connect(_apply_settings)
+	hud.hide()
+	touch.hide()
+	get_viewport().disable_3d = true                 # the city is not drawn behind the menu (the showroom has its own world)
+	_apply_settings()
+	if bool(SaveData.data["music"]["radio_on"]):
+		radio.set_station(int(SaveData.data["music"]["track"]) % radio.tracks.size())
+	menu.open(false)
+
+
+# ---- starting the world ------------------------------------------------------------------------------------------
+func _on_play() -> void:
+	if _world_started:
+		_resume()
+		return
+	_world_started = true
+	SaveData.data["music"]["track"] = maxi(radio.index, 0)
+	menu.hide()
+	_loading.show()
+	get_viewport().disable_3d = false
+	await _build_world()
+
+
+func _build_world() -> void:
+	_load_lbl.text = "Building the city...  |  بنبني المدينة"
+	atmo.hour = START_HOURS[int(SaveData.setting("start_time"))]
+	atmo.cycle_on = bool(SaveData.setting("day_cycle"))
 	await get_tree().process_frame
 	await city.generate(7)
 	atmo.set_time(atmo.hour)                 # push the current time of day into the freshly built city materials
+	model_index = _index_of(String(SaveData.data["vehicle"]))
+	driver_index = int(SaveData.data["driver"])
 	_spawn_vehicle(Transform3D(Basis(Vector3.UP, city.spawn_yaw), city.spawn_point))
-	# Stage 2: living city (traffic lights + AI traffic + pedestrians)
-	_load_lbl.text = "Filling the streets..."
+	_load_lbl.text = "Filling the streets...  |  بنزوّد الزحمة"
 	_bar.value = 0.0
 	var get_player := func(): return vehicle
 	traffic = TrafficManager.new()
@@ -63,29 +107,90 @@ func _ready() -> void:
 	peds.setup(city, cam, get_player)
 	peds.populate()
 	_bar.value = 100.0
-	radio = RadioPlayer.new()
-	radio.name = "Radio"
-	add_child(radio)
-	radio.station_changed.connect(func(_i: int, t: String): hud.show_radio(t))
-	touch.radio_pressed.connect(radio.next_station)
 	gameplay = Gameplay.new()
 	gameplay.name = "Gameplay"
 	add_child(gameplay)
 	gameplay.setup(city, cam, get_player, hud, self)
+	_load_vehicle_state()
+	_route_buses(self)
+	_apply_settings()
 	_loading.hide()
+	hud.show()
+	touch.show()
 	ready_to_drive = true
+
+
+func _index_of(id: String) -> int:
+	var ms := VehicleDefs.stage1_models()
+	for i in ms.size():
+		if ms[i]["id"] == id:
+			return i
+	return 0
+
+
+## Money + the fuel of the vehicle that is now driving, from the save.
+func _load_vehicle_state() -> void:
+	if gameplay == null or vehicle == null:
+		return
+	var m: Dictionary = vehicle.model
+	gameplay.load_state(float(SaveData.data["money"]), SaveData.fuel_for(String(m["id"]), float(m["tank"])))
+
+
+func _sync_to_save() -> void:
+	if gameplay == null or vehicle == null:
+		return
+	SaveData.data["money"] = gameplay.money
+	SaveData.set_fuel(String(vehicle.model["id"]), gameplay.fuel)
+
+
+# ---- pause menu -------------------------------------------------------------------------------------------------
+func _open_pause_menu() -> void:
+	if not ready_to_drive or menu.visible:
+		return
+	_sync_to_save()
+	SaveData.save()
+	get_tree().paused = true
+	hud.hide()
+	touch.hide()
+	get_viewport().disable_3d = true
+	menu.open(true)
+
+
+func _resume() -> void:
+	var id := String(SaveData.data["vehicle"])
+	var drv := int(SaveData.data["driver"])
+	var cur_id := String(vehicle.model["id"])
+	menu.hide()
+	get_viewport().disable_3d = false
+	hud.show()
+	touch.show()
+	get_tree().paused = false
+	if id != cur_id or drv != driver_index:
+		model_index = _index_of(id)
+		driver_index = drv
+		_respawn_in_place()
+	else:
+		vehicle.visual.apply_look(SaveData.look_for(id))
+	_load_vehicle_state()
+	_apply_settings()
 
 
 func _build_loading() -> void:
 	var bg := ColorRect.new()
 	bg.color = Color(0.08, 0.07, 0.06)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.hide()
 	ui.add_child(bg)
+	var font := FontFile.new()
+	font.load_dynamic_font("res://assets/ui/fonts/DejaVuSans.ttf")
 	var lbl := Label.new()
 	lbl.text = "Building the city..."
+	lbl.add_theme_font_override("font", font)
 	lbl.add_theme_font_size_override("font_size", 34)
 	lbl.set_anchors_preset(Control.PRESET_CENTER)
-	lbl.position = Vector2(-150, -50)
+	lbl.position = Vector2(-260, -60)
+	lbl.size = Vector2(520, 50)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bg.add_child(lbl)
 	_load_lbl = lbl
 	_bar = ProgressBar.new()
@@ -105,11 +210,12 @@ func _spawn_vehicle(xf: Transform3D) -> void:
 		audio.queue_free()
 	var m: Dictionary = VehicleDefs.stage1_models()[model_index]
 	var drv: Dictionary = VehicleDefs.DRIVERS[driver_index]
-	var tint: Color = VehicleDefs.argb(VehicleDefs.COLORS[color_index]["color"])
+	var look := SaveData.look_for(String(m["id"]))
 	vehicle = ArcadeVehicle.new()
 	vehicle.name = "Player"
 	add_child(vehicle)
-	vehicle.setup(m, drv, tint)
+	vehicle.setup(m, drv, look["body"])
+	vehicle.visual.apply_look(look)
 	vehicle.global_transform = xf
 	vehicle.visual.global_transform = xf
 	cam.target = vehicle
@@ -119,23 +225,22 @@ func _spawn_vehicle(xf: Transform3D) -> void:
 	add_child(audio)
 	audio.connect_vehicle(vehicle)
 	vehicle.visual.set_headlights(night_on)
+	_route_buses(audio)
 
 
 func _on_debug_action(a: String) -> void:
 	match a:
 		"vehicle":
-			model_index = (model_index + 1) % VehicleDefs.stage1_models().size()
+			SaveData.data["vehicle"] = VehicleDefs.stage1_models()[(model_index + 1) % VehicleDefs.stage1_models().size()]["id"]
+			_sync_to_save()
+			model_index = _index_of(String(SaveData.data["vehicle"]))
 			_respawn_in_place()
-			var gid: String = VehicleDefs.stage1_models()[model_index]["glb"]
-			hud.toast("%s  (%d/%d)" % [VEHICLE_LABELS.get(gid, gid), model_index + 1, VehicleDefs.stage1_models().size()], Color(1, 0.9, 0.5))
-		"color":
-			color_index = (color_index + 1) % VehicleDefs.COLORS.size()
-			if vehicle:
-				vehicle.visual.set_tint(VehicleDefs.argb(VehicleDefs.COLORS[color_index]["color"]))
+			_load_vehicle_state()
 		"night":
 			atmo.set_night(not night_on)           # jumps to late evening / noon, the cycle then simply continues
 		"driver":
 			driver_index = (driver_index + 1) % VehicleDefs.DRIVERS.size()
+			SaveData.data["driver"] = driver_index
 			_respawn_in_place()
 
 
@@ -160,19 +265,94 @@ func _on_night_changed(n: float) -> void:
 		traffic.set_night_level(n)
 
 
+# ---- settings -----------------------------------------------------------------------------------------------------
+func _ensure_buses() -> void:
+	for nm in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(nm) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, nm)
+			AudioServer.set_bus_send(i, "Master")
+
+
+## Engine, horn, crash, traffic and effect sounds go on the "SFX" bus; the radio keeps the "Music" bus.
+func _route_buses(n: Node) -> void:
+	if n == radio:
+		return
+	if n is AudioStreamPlayer:
+		(n as AudioStreamPlayer).bus = "SFX"
+	elif n is AudioStreamPlayer3D:
+		(n as AudioStreamPlayer3D).bus = "SFX"
+	for c in n.get_children():
+		_route_buses(c)
+
+
+func _apply_settings() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(SaveData.setting("master")), 0.0001)))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), linear_to_db(maxf(float(SaveData.setting("music")), 0.0001)))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(float(SaveData.setting("sfx")), 0.0001)))
+	var q := clampi(int(SaveData.setting("quality")), 0, 2)
+	get_viewport().scaling_3d_scale = QUALITY_SCALE[q]
+	get_viewport().msaa_3d = Viewport.MSAA_2X if q == 2 else Viewport.MSAA_DISABLED
+	if atmo and atmo.sun:
+		atmo.sun.shadow_enabled = bool(SaveData.setting("shadows"))
+		atmo.cycle_on = bool(SaveData.setting("day_cycle"))
+	var mult: float = CAM_DIST_MULT[clampi(int(SaveData.setting("cam_dist")), 0, 2)]
+	cam.distance = 6.3 * mult
+	cam.height = 2.7 * mult
+	hud.show_fps = bool(SaveData.setting("fps"))
+
+
+# ---- input / lifecycle -----------------------------------------------------------------------------------------------
 func _process(_dt: float) -> void:
 	if ready_to_drive:
 		hud.clock_text = atmo.clock_text()
+		_autosave_t += _dt
+		if _autosave_t >= AUTOSAVE_SEC and not get_tree().paused:
+			_autosave_t = 0.0
+			_sync_to_save()
+			SaveData.save()
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_back_pressed()
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
+			if ready_to_drive and not menu.visible:
+				_sync_to_save()
+			SaveData.save()
+			if what == NOTIFICATION_WM_CLOSE_REQUEST:
+				get_tree().quit()
+
+
+func _back_pressed() -> void:
+	if not ready_to_drive:
+		if not _world_started:
+			SaveData.save()
+			get_tree().quit()
+		return
+	if menu.visible:
+		_on_play()
+	else:
+		_open_pause_menu()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_M and radio:
-		radio.next_station()
-	if not GameConfig.DEBUG_KEYS or not (event is InputEventKey and event.pressed and not event.echo):
+	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	match (event as InputEventKey).keycode:
+	var key := (event as InputEventKey).keycode
+	if key == KEY_ESCAPE:
+		_back_pressed()
+		return
+	if not ready_to_drive:
+		return
+	if key == KEY_M and radio:
+		radio.next_station()
+	if not GameConfig.DEBUG_KEYS:
+		return
+	match key:
 		KEY_N: _on_debug_action("night")
-		KEY_C: _on_debug_action("color")
 		KEY_V: _on_debug_action("vehicle")
 		KEY_B: _on_debug_action("driver")
 		KEY_BACKSPACE: if vehicle: vehicle.request_reset()
@@ -180,10 +360,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if vehicle == null:
+	if vehicle == null or not ready_to_drive:
 		return
 	var di := vehicle.controls
 	touch.apply_to(di)
+	di.steer = clampf(di.steer * float(SaveData.setting("steer_sens")), -1.0, 1.0)
 	# keyboard (desktop testing) is merged on top of touch
 	var k_steer := Input.get_axis("steer_left", "steer_right")
 	_kb_steer = move_toward(_kb_steer, k_steer, delta * KB_STEER_RATE * (2.0 if k_steer == 0.0 else 1.0))

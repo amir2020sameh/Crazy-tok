@@ -77,14 +77,14 @@ func populate(on_progress: Callable = Callable()) -> void:
 		add_child(lights)
 		lights.build(net)
 	await get_tree().process_frame
-	for k in GameConfig.TRAFFIC_COUNT:
+	for k in GameConfig.traffic_count():
 		var a := _make_agent(k)
 		agents.append(a)
 		obstacles.append(a.obs)
 		add_child(a)
 		_spawn(a, true)
 		if on_progress.is_valid():
-			on_progress.call(float(k + 1) / float(GameConfig.TRAFFIC_COUNT))
+			on_progress.call(float(k + 1) / float(GameConfig.traffic_count()))
 		if k % 2 == 1:
 			await get_tree().process_frame
 	obstacles.append(_player_obs)

@@ -81,7 +81,7 @@ func setup(city_node: CityGenerator, camera: Camera3D, getter: Callable) -> void
 		mm.use_custom_data = true
 		mm.use_colors = true                                  # vertex colours are multiplied by the instance colour: keep it white
 		mm.mesh = PedestrianMeshes.build(k, PedestrianMeshes.SKIN[2])
-		mm.instance_count = GameConfig.PED_COUNT          # upper bound per kind; visible_instance_count trims it
+		mm.instance_count = GameConfig.ped_count()          # upper bound per kind; visible_instance_count trims it
 		mm.visible_instance_count = 0
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
@@ -93,7 +93,7 @@ func setup(city_node: CityGenerator, camera: Camera3D, getter: Callable) -> void
 
 func populate() -> void:
 	var counts := [0, 0, 0]
-	for i in GameConfig.PED_COUNT:
+	for i in GameConfig.ped_count():
 		var p := Ped.new()
 		var r := randf()
 		p.kind = 0 if r < KIND_SPLIT[0] else (1 if r < KIND_SPLIT[1] else 2)

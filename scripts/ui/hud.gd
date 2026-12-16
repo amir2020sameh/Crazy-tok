@@ -4,6 +4,7 @@ extends Control
 
 var vehicle: ArcadeVehicle
 var reverse_on := false
+var show_fps := true
 var clock_text := ""
 var radio_text := ""
 var radio_t := 0.0
@@ -74,7 +75,7 @@ func _draw() -> void:
 	var gear := "R" if reverse_on else "D"
 	draw_string_outline(_font, c + Vector2(70, 0), gear, HORIZONTAL_ALIGNMENT_LEFT, -1, 44, 6, Color(0, 0, 0, 0.7))
 	draw_string(_font, c + Vector2(70, 0), gear, HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Color(1.0, 0.8, 0.2) if not reverse_on else Color(0.5, 0.75, 1.0))
-	if GameConfig.SHOW_FPS:
+	if show_fps:
 		draw_string_outline(_font, Vector2(18, 34), "%d fps" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, Color(0, 0, 0, 0.7))
 		draw_string(_font, Vector2(18, 34), "%d fps" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.7, 1.0, 0.7))
 

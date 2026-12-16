@@ -2,7 +2,7 @@ class_name GameConfig
 ## Central tuning knobs. Nothing here is required by the engine - it just keeps magic numbers in one place.
 
 const SHOW_FPS := true               # small fps counter (top-left) - handy while testing on a phone
-const DEBUG_KEYS := true             # N = day/night preview, C = next colour, V = next tuk-tuk, Backspace = reset
+const DEBUG_KEYS := false            # N = day/night preview, C = next colour, V = next tuk-tuk, Backspace = reset
 
 # --- world layout (metres) ---
 const BLOCK := 64.0                  # building block size
@@ -47,3 +47,11 @@ const TRIP_EXTRA_SECONDS := 25.0     # + driver extra_time
 const CRASH_PENALTY := 2.0           # EGP deducted from the fare for every hard bump during the ride
 const TOW_COST := 30.0               # EGP, when you run dry and nobody helps you
 const PASSENGERS_ON := true
+
+
+# --- chosen in the start menu (Settings page), see SaveData ---
+static func traffic_count() -> int:
+	return [8, TRAFFIC_COUNT, 36][clampi(int(SaveData.setting("traffic")), 0, 2)]
+
+static func ped_count() -> int:
+	return [30, PED_COUNT, 120][clampi(int(SaveData.setting("peds")), 0, 2)]

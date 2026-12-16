@@ -4,9 +4,10 @@ config_version=5
 [application]
 
 config/name="Crazy Tuk-Tuk 3D"
-config/description="Stage 1: real 3D Egyptian district, drivable tuk-tuk, third person camera, touch controls."
+config/description="Open-world Egyptian driving game: start menu (vehicle, paint, accessories, fuel, music, settings) -> 3D city."
 run/main_scene="res://scenes/main.tscn"
 run/max_fps=60
+run/quit_on_go_back=false
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.png"
 

@@ -1,0 +1,742 @@
+class_name StartMenu
+extends Control
+## The menu shown before the game (and again, as a pause menu, from the on-screen menu button).
+## Tabs: Vehicle - Paint - Accessories - Fuel - Music - Settings.  A turntable (Showroom) shows the chosen vehicle in real 3D.
+## Everything chosen here is stored in SaveData; Main reads it when the player presses PLAY / RESUME.
+
+signal play_pressed
+signal settings_changed
+
+const TABS := [
+	["vehicle", "Vehicle", "العربية"], ["paint", "Paint", "الدهان"], ["acc", "Accessories", "إكسسوارات"],
+	["fuel", "Fuel", "البنزين"], ["music", "Music", "الموسيقى"], ["settings", "Settings", "الإعدادات"],
+]
+const YELLOW := Color("#FFC107")
+const PANEL_W := 470.0
+
+var radio: RadioPlayer
+var pause_mode := false
+var tank_live: Callable = Callable()             # () -> {"fuel": float}  (reserved, the live values are synced via SaveData)
+
+var _show: Showroom
+var _tab := "vehicle"
+var _page: VBoxContainer
+var _tab_btns := {}
+var _money_lbl: Label
+var _name_lbl: Label
+var _play_btn: Button
+var _theme: Theme
+var _click: AudioStreamPlayer
+var _paint_zone := "body"                        # "body" | "accent"
+var _hsv := Vector3(0.0, 0.8, 0.8)
+var _now_lbl: Label
+var _music_list: VBoxContainer
+var _msg_lbl: Label
+var _file_dialog: FileDialog
+
+
+# =====================================================================================================================
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_theme = _make_theme()
+	theme = _theme
+	_click = AudioStreamPlayer.new()
+	_click.stream = load("res://assets/audio/click.wav")
+	_click.volume_db = -6.0
+	add_child(_click)
+	# --- 3D showroom fills the screen
+	_show = Showroom.new()
+	_show.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_show.shift = 0.5
+	add_child(_show)
+	# --- darkening gradient behind the side panel so text stays readable
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.0)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	_build_top_bar()
+	_build_side_panel()
+	_build_bottom()
+	_build_file_dialog()
+	if radio:
+		radio.station_changed.connect(func(_i, _t): if _tab == "music": _refresh_music())
+	_select_tab("vehicle")
+	_refresh_vehicle_view()
+
+
+func open(as_pause: bool) -> void:
+	pause_mode = as_pause
+	_play_btn.text = ("RESUME  ▶\nمتابعة" if as_pause else "PLAY  ▶\nالعب")
+	visible = true
+	_refresh_money()
+	_refresh_vehicle_view()
+	_select_tab(_tab)
+
+
+# ---- theme ------------------------------------------------------------------------------------------------------
+func _make_theme() -> Theme:
+	var t := Theme.new()
+	var font := FontFile.new()
+	font.load_dynamic_font("res://assets/ui/fonts/DejaVuSans.ttf")
+	var bold := FontFile.new()
+	bold.load_dynamic_font("res://assets/ui/fonts/DejaVuSans-Bold.ttf")
+	t.default_font = font
+	t.default_font_size = 22
+	t.set_font("font", "Button", bold)
+	t.set_font_size("font_size", "Button", 21)
+	t.set_color("font_color", "Button", Color(0.95, 0.95, 0.95))
+	t.set_color("font_hover_color", "Button", Color.WHITE)
+	t.set_color("font_pressed_color", "Button", Color(0.1, 0.08, 0.0))
+	t.set_color("font_disabled_color", "Button", Color(0.55, 0.55, 0.55))
+	t.set_stylebox("normal", "Button", _box(Color(0.12, 0.13, 0.16, 0.82), Color(1, 1, 1, 0.18), 12))
+	t.set_stylebox("hover", "Button", _box(Color(0.2, 0.22, 0.27, 0.9), Color(1, 1, 1, 0.35), 12))
+	t.set_stylebox("pressed", "Button", _box(YELLOW, Color(1, 1, 1, 0.6), 12))
+	t.set_stylebox("disabled", "Button", _box(Color(0.1, 0.1, 0.12, 0.6), Color(1, 1, 1, 0.08), 12))
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_stylebox("panel", "PanelContainer", _box(Color(0.05, 0.06, 0.08, 0.78), Color(1, 1, 1, 0.14), 18))
+	t.set_stylebox("fill", "ProgressBar", _box(YELLOW, Color(0, 0, 0, 0), 6))
+	t.set_stylebox("background", "ProgressBar", _box(Color(1, 1, 1, 0.12), Color(0, 0, 0, 0), 6))
+	t.set_font_size("font_size", "ProgressBar", 16)
+	return t
+
+
+func _box(bg: Color, border: Color, radius: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	return sb
+
+
+# ---- frame ------------------------------------------------------------------------------------------------------
+func _build_top_bar() -> void:
+	var bar := PanelContainer.new()
+	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	bar.offset_left = 16
+	bar.offset_right = -16
+	bar.offset_top = 12
+	bar.offset_bottom = 84
+	add_child(bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	bar.add_child(row)
+	var title := Label.new()
+	title.text = "CRAZY TUK-TUK 3D   |   توكتوك مجنون"
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", YELLOW)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(title)
+	_money_lbl = Label.new()
+	_money_lbl.add_theme_font_size_override("font_size", 26)
+	_money_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_money_lbl)
+	_refresh_money()
+
+
+func _build_side_panel() -> void:
+	var holder := VBoxContainer.new()
+	holder.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	holder.offset_left = 16
+	holder.offset_top = 96
+	holder.offset_bottom = -16
+	holder.offset_right = 16 + PANEL_W
+	holder.add_theme_constant_override("separation", 8)
+	add_child(holder)
+	# two rows of tabs
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	holder.add_child(grid)
+	for t in TABS:
+		var b := Button.new()
+		b.text = "%s\n%s" % [t[1], t[2]]
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(0, 62)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 18)
+		b.pressed.connect(_on_tab_pressed.bind(t[0]))
+		grid.add_child(b)
+		_tab_btns[t[0]] = b
+	var panel := PanelContainer.new()
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	holder.add_child(panel)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(sc)
+	_page = VBoxContainer.new()
+	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_page.add_theme_constant_override("separation", 10)
+	sc.add_child(_page)
+
+
+func _build_bottom() -> void:
+	_play_btn = Button.new()
+	_play_btn.text = "PLAY  ▶\nالعب"
+	_play_btn.add_theme_font_size_override("font_size", 28)
+	_play_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_play_btn.offset_left = -340
+	_play_btn.offset_right = -20
+	_play_btn.offset_top = -108
+	_play_btn.offset_bottom = -20
+	_play_btn.add_theme_stylebox_override("normal", _box(YELLOW, Color.WHITE, 22))
+	_play_btn.add_theme_stylebox_override("hover", _box(YELLOW.lightened(0.15), Color.WHITE, 22))
+	_play_btn.add_theme_stylebox_override("pressed", _box(YELLOW.darkened(0.15), Color.WHITE, 22))
+	_play_btn.add_theme_color_override("font_color", Color(0.12, 0.09, 0.0))
+	_play_btn.add_theme_color_override("font_hover_color", Color(0.12, 0.09, 0.0))
+	_play_btn.add_theme_color_override("font_pressed_color", Color(0.12, 0.09, 0.0))
+	_play_btn.pressed.connect(func():
+		_play_click()
+		SaveData.save()
+		play_pressed.emit())
+	add_child(_play_btn)
+	# vehicle name + prev / next arrows under the turntable
+	var nav := HBoxContainer.new()
+	nav.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	nav.offset_left = PANEL_W + 40
+	nav.offset_right = -360
+	nav.offset_top = -100
+	nav.offset_bottom = -24
+	nav.add_theme_constant_override("separation", 12)
+	add_child(nav)
+	var prev := _round_btn("◀", func(): _cycle_vehicle(-1))
+	nav.add_child(prev)
+	_name_lbl = Label.new()
+	_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_name_lbl.add_theme_font_size_override("font_size", 26)
+	_name_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_name_lbl.add_theme_constant_override("outline_size", 8)
+	nav.add_child(_name_lbl)
+	nav.add_child(_round_btn("▶", func(): _cycle_vehicle(1)))
+
+
+func _round_btn(txt: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(76, 76)
+	b.add_theme_font_size_override("font_size", 30)
+	b.pressed.connect(func():
+		_play_click()
+		cb.call())
+	return b
+
+
+func _build_file_dialog() -> void:
+	_file_dialog = FileDialog.new()
+	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_file_dialog.use_native_dialog = false
+	_file_dialog.filters = PackedStringArray(["*.mp3, *.ogg ; Songs (mp3 / ogg)"])
+	_file_dialog.title = "Add songs"
+	_file_dialog.min_size = Vector2i(900, 520)
+	_file_dialog.files_selected.connect(_on_files_selected)
+	add_child(_file_dialog)
+
+
+# ---- selection helpers ----------------------------------------------------------------------------------------------
+func _models() -> Array:
+	return VehicleDefs.stage1_models()
+
+
+func _selected() -> Dictionary:
+	return VehicleDefs.model_by_id(String(SaveData.data["vehicle"]))
+
+
+func _cycle_vehicle(dir: int) -> void:
+	var ms := _models()
+	var i := 0
+	for k in ms.size():
+		if ms[k]["id"] == SaveData.data["vehicle"]:
+			i = k
+	_select_vehicle(ms[(i + dir + ms.size()) % ms.size()]["id"])
+
+
+func _select_vehicle(id: String) -> void:
+	SaveData.data["vehicle"] = id
+	_refresh_vehicle_view()
+	if _tab != "vehicle":
+		_select_tab(_tab)
+	else:
+		_build_page()
+
+
+func _refresh_vehicle_view() -> void:
+	if _show == null or _name_lbl == null:
+		return
+	var m := _selected()
+	_name_lbl.text = "%s\n%s" % [VehicleDefs.en_name(m), m["name"]]
+	_show.set_vehicle(m, SaveData.look_for(m["id"]), VehicleDefs.DRIVERS[int(SaveData.data["driver"])])
+
+
+func _refresh_money() -> void:
+	if _money_lbl:
+		_money_lbl.text = "EGP  %.2f   جنيه" % float(SaveData.data["money"])
+
+
+func _play_click() -> void:
+	if _click:
+		_click.play()
+
+
+# ---- tabs -------------------------------------------------------------------------------------------------------------
+func _on_tab_pressed(id: String) -> void:
+	_play_click()
+	_select_tab(id)
+
+
+func _select_tab(id: String) -> void:
+	_tab = id
+	for k in _tab_btns:
+		_tab_btns[k].set_pressed_no_signal(k == id)
+	_build_page()
+
+
+func _build_page() -> void:
+	for c in _page.get_children():
+		_page.remove_child(c)
+		c.queue_free()
+	match _tab:
+		"vehicle": _page_vehicle()
+		"paint": _page_paint()
+		"acc": _page_acc()
+		"fuel": _page_fuel()
+		"music": _page_music()
+		"settings": _page_settings()
+
+
+# ---- small widget factories -----------------------------------------------------------------------------------------
+func _head(en: String, ar: String) -> Label:
+	var l := Label.new()
+	l.text = "%s   |   %s" % [en, ar]
+	l.add_theme_color_override("font_color", YELLOW)
+	l.add_theme_font_size_override("font_size", 22)
+	_page.add_child(l)
+	return l
+
+
+func _note(txt: String, col: Color = Color(0.75, 0.78, 0.82)) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(PANEL_W - 70, 0)
+	l.add_theme_font_size_override("font_size", 17)
+	l.add_theme_color_override("font_color", col)
+	_page.add_child(l)
+	return l
+
+
+func _button(txt: String, cb: Callable, toggled: bool = false, h: float = 56.0) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(0, h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if toggled:
+		b.toggle_mode = true
+		b.button_pressed = true
+	b.pressed.connect(func():
+		_play_click()
+		cb.call())
+	return b
+
+
+func _slider_row(en: String, ar: String, value: float, lo: float, hi: float, on_change: Callable) -> void:
+	var l := Label.new()
+	l.text = "%s | %s" % [en, ar]
+	l.add_theme_font_size_override("font_size", 18)
+	_page.add_child(l)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = 0.01
+	s.value = value
+	s.custom_minimum_size = Vector2(0, 38)
+	s.value_changed.connect(func(v: float): on_change.call(v))
+	_page.add_child(s)
+
+
+func _cycle_row(en: String, ar: String, options: Array, current: int, on_change: Callable) -> void:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 58)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var idx := [current]
+	var upd := func(): b.text = "%s | %s:   %s ▸" % [en, ar, options[idx[0]]]
+	upd.call()
+	b.pressed.connect(func():
+		_play_click()
+		idx[0] = (idx[0] + 1) % options.size()
+		upd.call()
+		on_change.call(idx[0]))
+	_page.add_child(b)
+
+
+func _toggle_row(en: String, ar: String, value: bool, on_change: Callable) -> void:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 58)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var st := [value]
+	var upd := func(): b.text = "%s | %s:   %s" % [en, ar, "ON ✔" if st[0] else "OFF ✘"]
+	upd.call()
+	b.pressed.connect(func():
+		_play_click()
+		st[0] = not st[0]
+		upd.call()
+		on_change.call(st[0]))
+	_page.add_child(b)
+
+
+# ---- page: vehicle -------------------------------------------------------------------------------------------------
+func _page_vehicle() -> void:
+	_head("Choose your vehicle", "اختار عربيتك")
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	_page.add_child(grid)
+	var sel: String = SaveData.data["vehicle"]
+	for m in _models():
+		var b := Button.new()
+		b.text = "%s\n%s" % [VehicleDefs.en_name(m), m["name"]]
+		b.toggle_mode = true
+		b.button_pressed = (m["id"] == sel)
+		b.custom_minimum_size = Vector2(0, 66)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 17)
+		b.pressed.connect(func():
+			_play_click()
+			_select_vehicle(m["id"]))
+		grid.add_child(b)
+	var m := _selected()
+	_head("Specs", "المواصفات")
+	_stat("Top speed | السرعة", float(m["speed"]), 1.4)
+	_stat("Acceleration | التسارع", float(m["accel"]), 1.4)
+	_stat("Handling | التحكم", float(m["handling"]), 1.5)
+	_stat("Fuel tank | الخزان  (%d L)" % int(m["tank"]), float(m["tank"]), 40.0)
+	_note(String(m["desc"]))
+	_head("Driver", "السواق")
+	var names := []
+	for d in VehicleDefs.DRIVERS:
+		names.append(d["name"])
+	_cycle_row("Driver", "السواق", names, int(SaveData.data["driver"]), func(i: int):
+		SaveData.data["driver"] = i
+		_refresh_vehicle_view())
+	_note(String(VehicleDefs.DRIVERS[int(SaveData.data["driver"])]["desc"]))
+
+
+func _stat(label: String, v: float, vmax: float) -> void:
+	var l := Label.new()
+	l.text = label
+	l.add_theme_font_size_override("font_size", 17)
+	_page.add_child(l)
+	var pb := ProgressBar.new()
+	pb.min_value = 0.0
+	pb.max_value = vmax
+	pb.value = v
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(0, 16)
+	_page.add_child(pb)
+
+
+# ---- page: paint ---------------------------------------------------------------------------------------------------------
+func _page_paint() -> void:
+	var m := _selected()
+	var id: String = m["id"]
+	_head("Paint", "الدهان")
+	var zrow := HBoxContainer.new()
+	zrow.add_theme_constant_override("separation", 8)
+	_page.add_child(zrow)
+	for z in [["body", "Body\nالهيكل"], ["accent", "Accent\nالتفاصيل"]]:
+		var b := Button.new()
+		b.text = z[1]
+		b.toggle_mode = true
+		b.button_pressed = (_paint_zone == z[0])
+		b.custom_minimum_size = Vector2(0, 62)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func():
+			_play_click()
+			_paint_zone = z[0]
+			_build_page())
+		zrow.add_child(b)
+	_note("Glass, tyres and lamps are never painted. | الإزاز والكاوتش والكشافات ما بتتدهنش.")
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	_page.add_child(grid)
+	var cur := SaveData.paint_for(id)
+	var cur_hex := String(cur["body"] if _paint_zone == "body" else cur["accent"]).to_upper()
+	if _paint_zone == "accent":
+		grid.add_child(_swatch(Color(0.25, 0.25, 0.28), "", cur_hex == "", "↺"))
+	for c in PaintDefs.COLORS:
+		grid.add_child(_swatch(Color(c["c"]), c["c"], cur_hex == String(c["c"]).to_upper(), ""))
+	_head("Custom colour", "لون مخصص")
+	var col := Color(cur_hex) if cur_hex != "" else Color(PaintDefs.DEFAULT_BODY)
+	_hsv = Vector3(col.h, col.s, col.v)
+	_slider_row("Hue", "درجة اللون", _hsv.x, 0.0, 1.0, func(v: float): _custom_color(id, v, -1.0, -1.0))
+	_slider_row("Saturation", "التشبع", _hsv.y, 0.0, 1.0, func(v: float): _custom_color(id, -1.0, v, -1.0))
+	_slider_row("Brightness", "السطوع", _hsv.z, 0.05, 1.0, func(v: float): _custom_color(id, -1.0, -1.0, v))
+	_head("Finish", "نوع الدهان")
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 8)
+	_page.add_child(frow)
+	for f in PaintDefs.FINISHES:
+		var b := Button.new()
+		b.text = "%s\n%s" % [f["en"], f["ar"]]
+		b.toggle_mode = true
+		b.button_pressed = (cur["finish"] == f["id"])
+		b.custom_minimum_size = Vector2(0, 62)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func():
+			_play_click()
+			SaveData.set_paint(id, "finish", f["id"])
+			_show.set_look(SaveData.look_for(id))
+			_build_page())
+		frow.add_child(b)
+
+
+func _swatch(c: Color, hex: String, selected: bool, glyph: String) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(58, 58)
+	b.text = glyph
+	var sb := _box(c, Color.WHITE if selected else Color(1, 1, 1, 0.25), 14)
+	sb.set_border_width_all(5 if selected else 2)
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.pressed.connect(func():
+		_play_click()
+		var id: String = SaveData.data["vehicle"]
+		SaveData.set_paint(id, "body" if _paint_zone == "body" else "accent", hex)
+		_show.set_look(SaveData.look_for(id))
+		_build_page())
+	return b
+
+
+func _custom_color(id: String, h: float, s: float, v: float) -> void:
+	if h >= 0.0: _hsv.x = h
+	if s >= 0.0: _hsv.y = s
+	if v >= 0.0: _hsv.z = v
+	var hex := "#" + Color.from_hsv(_hsv.x, _hsv.y, _hsv.z).to_html(false)
+	SaveData.set_paint(id, "body" if _paint_zone == "body" else "accent", hex)
+	_show.set_look(SaveData.look_for(id))
+
+
+# ---- page: accessories -----------------------------------------------------------------------------------------------------
+func _page_acc() -> void:
+	var m := _selected()
+	var id: String = m["id"]
+	_head("Accessories", "الإكسسوارات")
+	_note("Tap an item to switch its option. They appear on the real 3D model. | دوس على الإكسسوار عشان تغيّره.")
+	var cur := SaveData.acc_for(id)
+	for a in PaintDefs.accessories_for(m):
+		var opts := []
+		for o in a["opts"]:
+			opts.append("%s / %s" % [o[1], o[2]])
+		var start := PaintDefs.opt_index(a, String(cur.get(a["id"], a["opts"][0][0])))
+		_cycle_row(a["en"], a["ar"], opts, start, func(i: int):
+			SaveData.set_acc(id, a["id"], a["opts"][i][0])
+			_show.set_look(SaveData.look_for(id)))
+	_page.add_child(_button("Remove all accessories | شيل الكل", func():
+		SaveData.data["acc"][id] = {}
+		_show.set_look(SaveData.look_for(id))
+		_build_page()))
+	_note("Accessories are cosmetic for now. | الإكسسوارات شكلية حالياً.")
+
+
+# ---- page: fuel ---------------------------------------------------------------------------------------------------------
+func _page_fuel() -> void:
+	var m := _selected()
+	var id: String = m["id"]
+	var tank := float(m["tank"])
+	var price := float(m["full_cost"]) / maxf(tank, 1.0)
+	var fuel := SaveData.fuel_for(id, tank)
+	_head("Fuel", "البنزين")
+	var pb := ProgressBar.new()
+	pb.min_value = 0.0
+	pb.max_value = tank
+	pb.value = fuel
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(0, 34)
+	_page.add_child(pb)
+	var l := Label.new()
+	l.text = "%.1f / %.0f L      %.2f EGP per litre | سعر اللتر" % [fuel, tank, price]
+	l.add_theme_font_size_override("font_size", 18)
+	_page.add_child(l)
+	_msg_lbl = _note("")
+	for amt in [5.0, 10.0, -1.0]:
+		var litres: float = minf(tank - fuel, amt) if amt > 0.0 else tank - fuel
+		var cost := litres * price
+		var txt := ("+%d L" % int(amt) if amt > 0.0 else "FULL TANK | فل") + "   —   %.2f EGP" % cost
+		var b := _button(txt, func(): _buy_fuel(id, litres, cost))
+		b.disabled = litres < 0.05 or cost > float(SaveData.data["money"]) + 0.001
+		_page.add_child(b)
+	if float(SaveData.data["money"]) < price:
+		_note("Not enough money — earn some by carrying passengers in the city! | الفلوس مش كفاية.", Color(1, 0.6, 0.5))
+	_note("You can also refuel at the gas stations in the city. | وممكن تتموّن من محطات البنزين في المدينة.")
+
+
+func _buy_fuel(id: String, litres: float, cost: float) -> void:
+	if litres <= 0.0 or cost > float(SaveData.data["money"]):
+		return
+	SaveData.data["money"] = float(SaveData.data["money"]) - cost
+	var m := VehicleDefs.model_by_id(id)
+	SaveData.set_fuel(id, SaveData.fuel_for(id, float(m["tank"])) + litres)
+	_refresh_money()
+	_build_page()
+
+
+# ---- page: music ----------------------------------------------------------------------------------------------------------
+func _page_music() -> void:
+	_head("Music", "الموسيقى")
+	if radio == null:
+		_note("No music player.")
+		return
+	_now_lbl = Label.new()
+	_now_lbl.add_theme_font_size_override("font_size", 22)
+	_now_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_now_lbl.custom_minimum_size = Vector2(PANEL_W - 70, 0)
+	_page.add_child(_now_lbl)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_page.add_child(row)
+	for spec in [["⏮", func(): radio.prev_track()], ["⏯", func(): radio.toggle_pause()], ["⏭", func(): radio.next_track()], ["⏹", func(): radio.set_station(-1)]]:
+		var b := Button.new()
+		b.text = spec[0]
+		b.custom_minimum_size = Vector2(0, 64)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 28)
+		var cb: Callable = spec[1]
+		b.pressed.connect(func():
+			_play_click()
+			cb.call())
+		row.add_child(b)
+	_slider_row("Music volume", "صوت الموسيقى", float(SaveData.setting("music")), 0.0, 1.0, func(v: float):
+		SaveData.set_setting("music", v)
+		settings_changed.emit())
+	_toggle_row("Radio on when the game starts", "الراديو يشتغل مع اللعبة", bool(SaveData.data["music"]["radio_on"]), func(v: bool):
+		SaveData.data["music"]["radio_on"] = v)
+	_head("Tracks", "الأغاني")
+	_music_list = VBoxContainer.new()
+	_music_list.add_theme_constant_override("separation", 6)
+	_page.add_child(_music_list)
+	_page.add_child(_button("＋  Add my songs | ضيف أغانيك", _open_add_songs))
+	_msg_lbl = _note("Add your own .mp3 / .ogg songs (for example the Umm Kulthum or Amr Khairat tracks you own). They play here and on the in-game radio. | ضيف أغانيك الخاصة (mp3 أو ogg) وهتشتغل هنا وفي الراديو.")
+	_refresh_music()
+
+
+func _refresh_music() -> void:
+	if radio == null or _music_list == null or not is_instance_valid(_music_list):
+		return
+	if _now_lbl and is_instance_valid(_now_lbl):
+		var st := "⏸ " if radio.paused else ("▶ " if radio.index >= 0 else "■ ")
+		_now_lbl.text = st + (radio.title() if radio.index >= 0 else "Stopped | واقف")
+	for c in _music_list.get_children():
+		_music_list.remove_child(c)
+		c.queue_free()
+	for i in radio.tracks.size():
+		var t: Dictionary = radio.tracks[i]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var b := Button.new()
+		b.text = ("♪  %s" % t["title"]) + (("   %s" % t["ar"]) if t["ar"] != "" else "")
+		b.toggle_mode = true
+		b.button_pressed = (i == radio.index)
+		b.custom_minimum_size = Vector2(0, 50)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		var idx := i
+		b.pressed.connect(func():
+			_play_click()
+			radio.set_station(idx))
+		row.add_child(b)
+		if t["user"]:
+			var x := Button.new()
+			x.text = "✕"
+			x.custom_minimum_size = Vector2(56, 50)
+			x.pressed.connect(func():
+				_play_click()
+				radio.remove_user_track(idx)
+				_refresh_music())
+			row.add_child(x)
+		_music_list.add_child(row)
+
+
+func _open_add_songs() -> void:
+	if OS.get_name() == "Android":
+		OS.request_permissions()
+		for d in ["/storage/emulated/0/Music", "/storage/emulated/0/Download"]:
+			if DirAccess.dir_exists_absolute(d):
+				_file_dialog.current_dir = d
+				break
+	else:
+		_file_dialog.current_dir = OS.get_system_dir(OS.SYSTEM_DIR_MUSIC)
+	_file_dialog.popup_centered(Vector2i(900, 520))
+
+
+func _on_files_selected(paths: PackedStringArray) -> void:
+	var added := 0
+	var err := ""
+	for p in paths:
+		var e := radio.add_user_file(p)
+		if e == "":
+			added += 1
+		else:
+			err = e
+	if _msg_lbl and is_instance_valid(_msg_lbl):
+		_msg_lbl.text = ("Added %d song(s). | تمت الإضافة" % added) if err == "" else err
+	_refresh_music()
+
+
+# ---- page: settings -------------------------------------------------------------------------------------------------------------
+func _apply(key: String, v: Variant) -> void:
+	SaveData.set_setting(key, v)
+	settings_changed.emit()
+
+
+func _page_settings() -> void:
+	_head("Sound", "الصوت")
+	_slider_row("Master volume", "الصوت العام", float(SaveData.setting("master")), 0.0, 1.0, func(v: float): _apply("master", v))
+	_slider_row("Music volume", "صوت الموسيقى", float(SaveData.setting("music")), 0.0, 1.0, func(v: float): _apply("music", v))
+	_slider_row("Engine & effects", "المحرك والمؤثرات", float(SaveData.setting("sfx")), 0.0, 1.0, func(v: float): _apply("sfx", v))
+	_head("Graphics", "الجرافيك")
+	_cycle_row("Quality", "الجودة", ["Low | منخفضة", "Medium | متوسطة", "High | عالية"], int(SaveData.setting("quality")), func(i: int): _apply("quality", i))
+	_toggle_row("Shadows", "الظلال", bool(SaveData.setting("shadows")), func(v: bool): _apply("shadows", v))
+	_toggle_row("Show FPS", "عرض الفريمات", bool(SaveData.setting("fps")), func(v: bool): _apply("fps", v))
+	_head("World", "العالم")
+	_cycle_row("Traffic", "الزحمة", ["Light | خفيفة", "Normal | عادية", "Busy | زحمة"], int(SaveData.setting("traffic")), func(i: int): _apply("traffic", i))
+	_cycle_row("Pedestrians", "المشاة", ["Few | قليل", "Normal | عادي", "Crowded | كتير"], int(SaveData.setting("peds")), func(i: int): _apply("peds", i))
+	_note("Traffic and pedestrians change the next time the city loads. | الزحمة والمشاة بتتغيّر مع التحميل الجاي.")
+	_cycle_row("Start time", "وقت البداية", ["Morning | صباح", "Noon | ظهر", "Evening | مغرب", "Night | ليل"], int(SaveData.setting("start_time")), func(i: int): _apply("start_time", i))
+	_toggle_row("Day / night cycle", "تغيّر الليل والنهار", bool(SaveData.setting("day_cycle")), func(v: bool): _apply("day_cycle", v))
+	_head("Controls", "التحكم")
+	_cycle_row("Camera distance", "بُعد الكاميرا", ["Close | قريبة", "Normal | عادية", "Far | بعيدة"], int(SaveData.setting("cam_dist")), func(i: int): _apply("cam_dist", i))
+	_slider_row("Camera sensitivity", "حساسية الكاميرا", float(SaveData.setting("cam_sens")), 0.3, 2.0, func(v: float): _apply("cam_sens", v))
+	_slider_row("Steering sensitivity", "حساسية الدركسيون", float(SaveData.setting("steer_sens")), 0.5, 1.6, func(v: float): _apply("steer_sens", v))
+	_head("Game", "اللعبة")
+	_toggle_row("Infinite fuel (testing)", "بنزين لا ينتهي (تجربة)", bool(SaveData.setting("infinite_fuel")), func(v: bool): _apply("infinite_fuel", v))
+	var reset := _button("Reset progress | مسح التقدم", func(): _confirm_reset())
+	_page.add_child(reset)
+
+
+func _confirm_reset() -> void:
+	var dlg := ConfirmationDialog.new()
+	dlg.dialog_text = "Delete money, fuel, paint and accessories and start over?\nمسح الفلوس والدهانات والإكسسوارات والبدء من جديد؟"
+	dlg.confirmed.connect(func():
+		SaveData.reset_progress()
+		_refresh_money()
+		_refresh_vehicle_view()
+		_build_page()
+		settings_changed.emit())
+	add_child(dlg)
+	dlg.popup_centered()

@@ -96,6 +96,34 @@ Verified headless: `tests/daynight_test.gd` (night level / sun elevation / headl
 
 Verified headless: `tests/gameplay_test.gd` (fresh game, fuel burn, refuelling cost = litres x price, pickup, on-time fare + tip, late fare >= 40 %, next passenger, tow when empty) and screenshots `tests/shot_stage4.gd`. Not verified on a phone: balance / feel of the economy.
 
+## Start menu — choose everything, then play (new)
+
+The game now opens on a menu with a rotating 3D showroom (`scripts/ui/start_menu.gd`, `showroom.gd`). Tabs (English + Arabic):
+
+| Tab | What it does |
+|---|---|
+| Vehicle | pick any of the 12 vehicles + the driver, see speed / acceleration / handling / tank |
+| Paint | body colour and accent colour (18 presets + a hue/saturation/brightness picker), finish gloss / matte / metallic. Glass, tyres and lamps are never painted. Changes the real 3D materials. |
+| Accessories | window tint, rim colour, roof LED bar, spoiler, delivery box (bikes), underglow, Ramadan lantern, Egypt flag. They are real meshes mounted on the model's surface. Cosmetic for now. |
+| Fuel | fill the tank with your money (+5 L, +10 L, full). Every vehicle keeps its own fuel level. |
+| Music | the 7 built-in stations + **your own songs** (.mp3 / .ogg, any number of tracks, playlist, prev / play-pause / next, remove). They also play on the in-game radio. |
+| Settings | master / music / effects volume, graphics quality, shadows, FPS counter, traffic and pedestrian density, start time of day, day/night cycle, camera distance and sensitivity, steering sensitivity, infinite fuel (testing), reset progress |
+
+PLAY builds the city with these choices. The ☰ button (top right while driving) or the Android back button opens the same menu as a
+pause menu; RESUME applies the new vehicle / paint / accessories / fuel. Everything is saved to `user://save.json`
+(money, chosen vehicle, paint and accessories per vehicle, fuel per vehicle, settings) every 10 s, when the menu opens and when the app is paused.
+
+**Music:** the game cannot ship commercial recordings (for example Umm Kulthum or Amr Khairat). Add your own copies with the
+"Add my songs" button, or copy `.mp3` / `.ogg` files into the app's `user://music` folder (Android: `Music/TukTuk` is also scanned).
+Android 13+ needs the audio permission for the file picker (already listed in `export_presets.cfg`).
+
+**Bug fixed on the way:** the `.glb` scenes are `<name> -> Model -> Body / Wheel_n`, but `VehicleVisual` looked for `Body` directly under the
+root, so colours and wheel animation never reached the meshes. It now finds the `Model` node.
+
+New tests: `tests/shot_vehicles.gd` (renders every vehicle with accessories), `tests/shot_menu.gd` (every menu tab),
+`tests/flow_test.gd` (menu -> PLAY -> drive -> pause -> change vehicle -> resume -> save). The screenshot tests need a display
+(`xvfb-run -a godot --rendering-driver opengl3 ...`).
+
 ## Phase 1 of the vehicle brief — drivable car and motorcycle (new)
 
 Twelve of the original vehicles are now selectable and drivable, with handling that depends on the vehicle type

@@ -113,6 +113,16 @@ func _on_impact(strength: float) -> void:
 		ride_hits += 1
 
 
+## Called by Main after the start menu: money and the fuel of the chosen vehicle come from the save.
+func load_state(new_money: float, new_fuel: float) -> void:
+	money = new_money
+	var v := _player()
+	if v:
+		_sync_vehicle(v)
+	fuel = clampf(new_fuel, 0.0, tank)
+	_empty_t = 0.0
+
+
 func fuel_frac() -> float:
 	return clampf(fuel / maxf(tank, 0.01), 0.0, 1.0)
 
@@ -134,6 +144,8 @@ func _physics_process(dt: float) -> void:
 
 # ---- fuel ------------------------------------------------------------------------------------------------
 func _update_fuel(v: ArcadeVehicle, dt: float, spd: float) -> void:
+	if bool(SaveData.setting("infinite_fuel")):
+		fuel = tank
 	if fuel > 0.0:
 		var l_per_km := GameConfig.FUEL_L_PER_KM * sqrt(tank / 8.0)
 		var burn := GameConfig.FUEL_IDLE_L_PER_S * dt + l_per_km / 1000.0 * spd * dt * (0.7 + 0.6 * v.throttle_eff)

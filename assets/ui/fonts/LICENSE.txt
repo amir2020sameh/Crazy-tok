@@ -1,0 +1,2 @@
+DejaVu fonts (Bitstream Vera derivative) - free licence permitting redistribution: https://dejavu-fonts.github.io/License.html
+Used so the menus can show Arabic text.

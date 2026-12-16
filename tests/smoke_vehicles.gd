@@ -13,12 +13,15 @@ func _initialize() -> void:
 	root.add_child(main)
 func _begin() -> void:
 	main.model_index = idx
+	SaveData.data["vehicle"] = VehicleDefs.stage1_models()[idx]["id"]
 	main._spawn_vehicle(Transform3D(Basis(Vector3.UP, main.city.spawn_yaw), main.city.spawn_point))
 	f = 0
 	max_v = 0.0
 	min_up = 1.0
 	start = main.vehicle.global_position
 func _physics_process(_d: float) -> bool:
+	if not main._world_started and main.menu != null:
+		main._on_play()                                   # the start menu comes first now
 	if not main.ready_to_drive:
 		return false
 	if main.vehicle == null or f == 0 and idx == 0 and start == Vector3.ZERO:

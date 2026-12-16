@@ -51,6 +51,15 @@ const MODELS := [
 ]
 
 
+const EN_NAMES := {
+	"ape": "Ape Tuk-tuk", "classic": "Classic Tuk-tuk", "koko": "Koko Tuk-tuk", "moto": "Motorcycle", "scooter": "Scooter",
+	"hatch": "Hatchback", "fiat": "Fiat 128", "sedan": "Sedan", "taxi": "Taxi", "suv": "SUV", "pickup": "Pickup", "microbus": "Microbus",
+}
+
+static func en_name(model: Dictionary) -> String:
+	return EN_NAMES.get(model["id"], model["id"])
+
+
 static func model_by_id(id: String) -> Dictionary:
 	for m in MODELS:
 		if m["id"] == id:
