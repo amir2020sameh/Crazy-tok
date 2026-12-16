@@ -33,6 +33,8 @@ var _now_lbl: Label
 var _music_list: VBoxContainer
 var _msg_lbl: Label
 var _file_dialog: FileDialog
+var _scroll: ScrollContainer
+var _built_tab := ""
 
 
 # =====================================================================================================================
@@ -172,7 +174,10 @@ func _build_side_panel() -> void:
 	holder.add_child(panel)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.scroll_deadzone = 14                           # a slightly shaky finger tap must not turn into a scroll
+	sc.get_v_scroll_bar().custom_minimum_size.x = 16  # fatter scroll bar for fingers
 	panel.add_child(sc)
+	_scroll = sc
 	_page = VBoxContainer.new()
 	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_page.add_theme_constant_override("separation", 10)
@@ -287,6 +292,8 @@ func _refresh_money() -> void:
 func _play_click() -> void:
 	if _click:
 		_click.play()
+	if OS.get_name() == "Android":
+		Input.vibrate_handheld(18)
 
 
 # ---- tabs -------------------------------------------------------------------------------------------------------------
@@ -303,6 +310,8 @@ func _select_tab(id: String) -> void:
 
 
 func _build_page() -> void:
+	var keep := _scroll.scroll_vertical if (_scroll and _built_tab == _tab) else 0   # stay where you were when a button rebuilds the page
+	_built_tab = _tab
 	for c in _page.get_children():
 		_page.remove_child(c)
 		c.queue_free()
@@ -313,6 +322,14 @@ func _build_page() -> void:
 		"fuel": _page_fuel()
 		"music": _page_music()
 		"settings": _page_settings()
+	if keep > 0 and _scroll:
+		_restore_scroll.call_deferred(keep)
+
+
+func _restore_scroll(v: int) -> void:
+	await get_tree().process_frame
+	if _scroll and is_instance_valid(_scroll):
+		_scroll.scroll_vertical = v
 
 
 # ---- small widget factories -----------------------------------------------------------------------------------------

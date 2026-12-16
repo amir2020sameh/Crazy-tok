@@ -89,6 +89,12 @@ func _zone_at(p: Vector2) -> String:
 
 # ---- input ----------------------------------------------------------------------------------------------
 func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		# the menu / loading screen is up: do not react (and forget any finger that was down)
+		if not _touches.is_empty():
+			_touches.clear()
+			_refresh_pressed()
+		return
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
 		if e.pressed:
