@@ -9,10 +9,11 @@ const BLOCK := 64.0                  # building block size
 const SIDEWALK := 3.0
 const STREET_W := 10.0               # asphalt width of an ordinary street
 const AVENUE_W := 16.0               # asphalt width of the two main avenues (x = 0 and z = 0)
-const GRID_HALF := 3                 # road lines -3..3 => 6 x 6 blocks
+const GRID_HALF := 4                 # road lines -4..4 => 8 x 8 blocks
 const CURB_H := 0.18
 const CURB_BEVEL := 0.30             # curbs are bevelled so wheels roll up them instead of hitting a wall
 const NEAR_DETAIL_RANGE := 140.0     # balconies / awnings / AC units are only drawn closer than this (m)
+const HIGHWAY_LEN := 1000.0          # the two avenues continue this far to the satellite cities (Giza / Luxor / Alexandria / Aswan)
 const ROAD_STUB := 220.0             # roads keep going this far beyond the city into the open desert
 
 # --- vehicle ---

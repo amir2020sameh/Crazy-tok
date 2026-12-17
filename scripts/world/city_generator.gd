@@ -90,6 +90,7 @@ func generate(seed_value: int = 7) -> void:
 	_make_avenue_medians()
 	_make_roundabout()
 	_make_highway_edges()
+	Landmarks.build(self)
 	_make_hills()
 	progress.emit(1.0)
 
@@ -176,10 +177,11 @@ func _make_ground() -> void:
 	var stub := GameConfig.ROAD_STUB
 	for i in line_c.size():
 		var w := line_w[i]
-		_static_box(road_body, Vector3((ext + stub) * 0.5, -1.0, line_c[i]), Vector3(stub, 2, w))
-		_static_box(road_body, Vector3(-(ext + stub) * 0.5, -1.0, line_c[i]), Vector3(stub, 2, w))
-		_static_box(road_body, Vector3(line_c[i], -1.0, (ext + stub) * 0.5), Vector3(w, 2, stub))
-		_static_box(road_body, Vector3(line_c[i], -1.0, -(ext + stub) * 0.5), Vector3(w, 2, stub))
+		var sl: float = GameConfig.HIGHWAY_LEN if i == GameConfig.GRID_HALF else stub
+		_static_box(road_body, Vector3(ext + sl * 0.5, -1.0, line_c[i]), Vector3(sl, 2, w))
+		_static_box(road_body, Vector3(-ext - sl * 0.5, -1.0, line_c[i]), Vector3(sl, 2, w))
+		_static_box(road_body, Vector3(line_c[i], -1.0, ext + sl * 0.5), Vector3(w, 2, sl))
+		_static_box(road_body, Vector3(line_c[i], -1.0, -ext - sl * 0.5), Vector3(w, 2, sl))
 
 
 func _road_quad(mb: MeshBuilder, x0: float, x1: float, z0: float, z1: float, along_x: bool, avenue: bool, junction: bool, zebra: bool) -> void:
@@ -214,15 +216,17 @@ func _make_roads() -> void:
 		var hw := line_w[j] * 0.5
 		for i in n - 1:
 			_road_quad(mb, line_c[i] + line_w[i] * 0.5, line_c[i + 1] - line_w[i + 1] * 0.5, zc - hw, zc + hw, true, j == g, false, true)
-		_road_quad(mb, line_c[n - 1] + line_w[n - 1] * 0.5, ext + stub, zc - hw, zc + hw, true, j == g, false, false)
-		_road_quad(mb, -ext - stub, line_c[0] - line_w[0] * 0.5, zc - hw, zc + hw, true, j == g, false, false)
+		var sl: float = GameConfig.HIGHWAY_LEN if j == g else stub
+		_road_quad(mb, line_c[n - 1] + line_w[n - 1] * 0.5, ext + sl, zc - hw, zc + hw, true, j == g, false, false)
+		_road_quad(mb, -ext - sl, line_c[0] - line_w[0] * 0.5, zc - hw, zc + hw, true, j == g, false, false)
 	for i in n:                                   # roads running along Z at x = line_c[i]
 		var xc := line_c[i]
 		var hw := line_w[i] * 0.5
 		for j in n - 1:
 			_road_quad(mb, xc - hw, xc + hw, line_c[j] + line_w[j] * 0.5, line_c[j + 1] - line_w[j + 1] * 0.5, false, i == g, false, true)
-		_road_quad(mb, xc - hw, xc + hw, line_c[n - 1] + line_w[n - 1] * 0.5, ext + stub, false, i == g, false, false)
-		_road_quad(mb, xc - hw, xc + hw, -ext - stub, line_c[0] - line_w[0] * 0.5, false, i == g, false, false)
+		var sl: float = GameConfig.HIGHWAY_LEN if i == g else stub
+		_road_quad(mb, xc - hw, xc + hw, line_c[n - 1] + line_w[n - 1] * 0.5, ext + sl, false, i == g, false, false)
+		_road_quad(mb, xc - hw, xc + hw, -ext - sl, line_c[0] - line_w[0] * 0.5, false, i == g, false, false)
 	var mesh := ArrayMesh.new()
 	mb.append_to(mesh, mat_road)
 	var mi := MeshInstance3D.new()
@@ -297,6 +301,7 @@ func _make_block(bi: int, bj: int) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "BlockMesh_%d_%d" % [bi, bj]
 	mi.mesh = mesh
+	mi.visibility_range_end = 620.0
 	add_child(mi)
 	if not mb_n.is_empty():
 		var near_mesh := ArrayMesh.new()
@@ -682,7 +687,7 @@ func _make_avenue_medians() -> void:
 ## date palms on both verges and reflector posts - so the roads look like real roads and not like painted strips.
 func _make_highway_edges() -> void:
 	var ext := city_half
-	var stub := GameConfig.ROAD_STUB
+	var stub := GameConfig.HIGHWAY_LEN
 	var hw := 8.0                                 # avenue half width
 	var mb_pr := MeshBuilder.new()
 	var mb_lh := MeshBuilder.new()
@@ -713,17 +718,17 @@ func _make_highway_edges() -> void:
 				mb_pr.cylinder(pp, 0.06, 0.06, 0.95, 5, post)
 				if int(t) % 20 == 0:
 					mb_pr.box(pp + Vector3(-0.08, 0.55, -0.08), pp + Vector3(0.08, 0.7, 0.08), white)     # reflector
-				t += 4.0
+				t += 4.0 if t < ext + 260.0 else 12.0
 			# date palms on the verge, alternating spacing so it does not look stamped
 			t = start + 6.0 + (4.0 if sg > 0 else 0.0)
-			while t < ext + stub - 6.0:
+			while t < ext + minf(stub - 6.0, 420.0):
 				var pp2: Vector3 = d * t + side * (off + sg * rng.randf_range(2.2, 4.0))
 				var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.9, 1.25)), Vector3(pp2.x, 0.0, pp2.z))
 				mb_pr.append_transformed(_tpl_palm, xf)
 				t += 17.0 + rng.randf() * 7.0
 			# street lamps (arm over the carriageway)
 			t = start + 10.0 + (22.0 if sg > 0 else 0.0)
-			while t < ext + stub - 10.0:
+			while t < ext + minf(stub - 10.0, 420.0):
 				var lp: Vector3 = d * t + side * (off + sg * 0.9)
 				var arm: Vector3 = -side * sg
 				var lxf := Transform3D(Basis(Vector3.UP, atan2(-arm.z, arm.x)), Vector3(lp.x, 0.0, lp.z))
@@ -736,6 +741,7 @@ func _make_highway_edges() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "HighwayEdges"
 	mi.mesh = mesh
+	mi.visibility_range_end = 1100.0
 	add_child(mi)
 
 
@@ -892,8 +898,8 @@ func _make_hills() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segs := 96
 	var rings := 5
-	var r_in := 1700.0
-	var r_out := 3200.0
+	var r_in := 2350.0
+	var r_out := 3900.0
 	var noise := FastNoiseLite.new()
 	noise.seed = 11
 	noise.frequency = 0.0035

@@ -172,3 +172,14 @@ turns visually, the fork/handlebar mesh is part of the body).
 * **Classic tuk-tuk** rebuilt in the black + yellow livery (red visor, chrome round headlamp, open bench).
 * City: bus shelters and speed-limit signs along the pavements; tuk-tuk visor/windscreen reworked.
 * Stability: lighter models (halved triangles), simpler road shader, 16 traffic vehicles, 1024 shadow map; tests/soak_test.gd for long-run checks.
+
+## Update v8 - Egypt, bigger city, four more cities
+- Main city is now 8 x 8 blocks (GRID_HALF 4). Far blocks are culled beyond 620 m.
+- The two avenues are now 1 km highways (GameConfig.HIGHWAY_LEN) with guardrails, ending in a turn-around plaza:
+  - East: **Giza** - Khufu / Khafre / Menkaure pyramids, three queens' pyramids, the Great Sphinx, desert town, mosque minaret.
+  - North: **Luxor** - avenue of ram sphinxes, obelisks, Karnak style pylon gate and columned hall you drive through, town.
+  - West: **Alexandria** - corniche town, the sea, Pharos lighthouse (lantern glows at night).
+  - South: **Aswan** - Nubian coloured houses, Nile crossed by a bridge with feluccas, Philae style temple island, Abu Simbel facade.
+- Each town has a green name gantry (English + Arabic). Code: scripts/world/landmarks.gd. Hills pushed farther out.
+- Everything is merged into 5 meshes, no shadows, towns have a visibility range, so cost stays low.
+- Tests: tests/shot_cities.gd, tests/shot_cities2.gd (screenshots).
