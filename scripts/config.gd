@@ -7,13 +7,16 @@ const DEBUG_KEYS := false            # N = day/night preview, C = next colour, V
 # --- world layout (metres) ---
 const BLOCK := 64.0                  # building block size
 const SIDEWALK := 3.0
-const STREET_W := 14.0               # asphalt width of an ordinary street (4 lanes)
+const STREET_W := 24.0               # asphalt width of every street: 6 lanes
 const AVENUE_W := 24.0               # asphalt width of the two main avenues / highways: 6 lanes (3 each way) + median
 const GRID_HALF := 4                 # road lines -4..4 => 8 x 8 blocks
 const CURB_H := 0.18
 const CURB_BEVEL := 0.30             # curbs are bevelled so wheels roll up them instead of hitting a wall
 const NEAR_DETAIL_RANGE := 140.0     # balconies / awnings / AC units are only drawn closer than this (m)
 const HIGHWAY_LEN := 1000.0          # the two avenues continue this far to the satellite cities (Giza / Luxor / Alexandria / Aswan)
+const TOWN_T0 := 610.0               # satellite cities start this far beyond the main city edge (along each highway)
+const TOWN_LEN := 354.0              # 3 blocks of 86 m + 4 six-lane streets of 24 m
+const BRANCH_LEN := 450.0            # branch highways to the four corner cities
 const ROAD_STUB := 220.0             # roads keep going this far beyond the city into the open desert
 
 # --- vehicle ---

@@ -194,3 +194,14 @@ turns visually, the fork/handlebar mesh is part of the body).
 - On phones the whole game renders at 720p and is upscaled (Window content scale mode = viewport) - far less GPU load/heat.
 - File logging enabled on Android (project.godot [debug]); logs are in the app's user:// logs folder.
 - Test flags: `--lowres` simulates the phone resolution mode, `--nowatchdog` disables the watchdog.
+
+## Update v10 - paved satellite cities, 4 more cities, 6-lane streets everywhere
+- Every street in the main city is now 24 m / 6 lanes (STREET_W = AVENUE_W = 24). Shader draws 6 lanes everywhere.
+- The four satellite cities (Giza, Luxor, Alexandria, Aswan) are now real paved cities: 3x2 blocks with raised sidewalks,
+  six-lane cross streets and parallel streets, junctions, zebra crossings, palm courtyards, a mosque minaret and a name gantry.
+  The highway guardrails open up inside the cities so the streets connect.
+- Four new cities in the corners, on branch highways that leave the last street of a satellite city:
+  Port Said (NE, from Luxor: striped lighthouse + cargo ship + sea), Sharm El Sheikh (SE, from Giza: Red Sea, boats, parasols),
+  Siwa (SW, from Aswan: mud-brick Shali fortress + oasis lake), Marsa Matrouh (NW, from Alexandria: beach + parasols).
+- Abu Simbel moved behind the Aswan turn-around plaza. Code: scripts/world/landmarks.gd (_city_grid, _branch).
+- Test: tests/shot_towns.gd

@@ -202,6 +202,28 @@ func _road_quad(mb: MeshBuilder, x0: float, x1: float, z0: float, z1: float, alo
 		mb.quad(a, b, c, d, col, Vector3.UP, Vector2(0, -width * 0.5), Vector2(length, -width * 0.5), Vector2(length, width * 0.5), Vector2(0, width * 0.5), u2)
 
 
+## One avenue stub between a0 and a1 (signed distances along its axis); the stretch that lies inside a satellite city is
+## left out, because the city draws its own six-lane streets and junctions there.
+func _avenue_stub(mb: MeshBuilder, along_x: bool, c0: float, c1: float, a0: float, a1: float) -> void:
+	var lo := minf(a0, a1)
+	var hi := maxf(a0, a1)
+	var sgn := 1.0 if (a0 + a1) > 0.0 else -1.0
+	var ta := city_half + GameConfig.TOWN_T0
+	var tb := ta + GameConfig.TOWN_LEN
+	var parts: Array = [[lo, hi]]
+	if sgn > 0.0:
+		parts = [[lo, minf(hi, ta)], [maxf(lo, tb), hi]]
+	else:
+		parts = [[lo, minf(hi, -tb)], [maxf(lo, -ta), hi]]
+	for r in parts:
+		if r[1] - r[0] < 0.5:
+			continue
+		if along_x:
+			_road_quad(mb, r[0], r[1], c0, c1, true, true, false, false)
+		else:
+			_road_quad(mb, c0, c1, r[0], r[1], false, true, false, false)
+
+
 func _make_roads() -> void:
 	var mb := MeshBuilder.new()
 	var n := line_c.size()
@@ -217,16 +239,24 @@ func _make_roads() -> void:
 		for i in n - 1:
 			_road_quad(mb, line_c[i] + line_w[i] * 0.5, line_c[i + 1] - line_w[i + 1] * 0.5, zc - hw, zc + hw, true, j == g, false, true)
 		var sl: float = GameConfig.HIGHWAY_LEN if j == g else stub
-		_road_quad(mb, line_c[n - 1] + line_w[n - 1] * 0.5, ext + sl, zc - hw, zc + hw, true, j == g, false, false)
-		_road_quad(mb, -ext - sl, line_c[0] - line_w[0] * 0.5, zc - hw, zc + hw, true, j == g, false, false)
+		if j == g:
+			_avenue_stub(mb, true, zc - hw, zc + hw, line_c[n - 1] + line_w[n - 1] * 0.5, ext + sl)
+			_avenue_stub(mb, true, zc - hw, zc + hw, -ext - sl, line_c[0] - line_w[0] * 0.5)
+		else:
+			_road_quad(mb, line_c[n - 1] + line_w[n - 1] * 0.5, ext + sl, zc - hw, zc + hw, true, false, false, false)
+			_road_quad(mb, -ext - sl, line_c[0] - line_w[0] * 0.5, zc - hw, zc + hw, true, false, false, false)
 	for i in n:                                   # roads running along Z at x = line_c[i]
 		var xc := line_c[i]
 		var hw := line_w[i] * 0.5
 		for j in n - 1:
 			_road_quad(mb, xc - hw, xc + hw, line_c[j] + line_w[j] * 0.5, line_c[j + 1] - line_w[j + 1] * 0.5, false, i == g, false, true)
 		var sl: float = GameConfig.HIGHWAY_LEN if i == g else stub
-		_road_quad(mb, xc - hw, xc + hw, line_c[n - 1] + line_w[n - 1] * 0.5, ext + sl, false, i == g, false, false)
-		_road_quad(mb, xc - hw, xc + hw, -ext - sl, line_c[0] - line_w[0] * 0.5, false, i == g, false, false)
+		if i == g:
+			_avenue_stub(mb, false, xc - hw, xc + hw, line_c[n - 1] + line_w[n - 1] * 0.5, ext + sl)
+			_avenue_stub(mb, false, xc - hw, xc + hw, -ext - sl, line_c[0] - line_w[0] * 0.5)
+		else:
+			_road_quad(mb, xc - hw, xc + hw, line_c[n - 1] + line_w[n - 1] * 0.5, ext + sl, false, false, false, false)
+			_road_quad(mb, xc - hw, xc + hw, -ext - sl, line_c[0] - line_w[0] * 0.5, false, false, false, false)
 	var mesh := ArrayMesh.new()
 	mb.append_to(mesh, mat_road)
 	var mi := MeshInstance3D.new()
@@ -705,15 +735,21 @@ func _make_highway_edges() -> void:
 		for sg in [-1.0, 1.0]:
 			var off: float = sg * (hw + 1.1)
 			# continuous W-beam rail (two stacked ribs) + collider
-			var a: Vector3 = d * start + side * off
-			var b: Vector3 = d * (ext + stub) + side * off
-			var mn := Vector3(minf(a.x, b.x) - 0.06, 0.5, minf(a.z, b.z) - 0.06)
-			var mx := Vector3(maxf(a.x, b.x) + 0.06, 0.88, maxf(a.z, b.z) + 0.06)
-			mb_pr.box(mn, mx, steel)
-			mb_pr.box(mn + Vector3(0, 0.12, 0), mx - Vector3(0, 0.12, 0), steel * 0.85)
-			_static_box(body, (mn + mx) * 0.5, mx - mn + Vector3(0, 0.3, 0))
+			var ta := ext + GameConfig.TOWN_T0 - 6.0                  # no rails inside the satellite city (its streets cross the highway)
+			var tb := ext + GameConfig.TOWN_T0 + GameConfig.TOWN_LEN + 6.0
+			for seg in [[start, ta], [tb, ext + stub]]:
+				var a: Vector3 = d * float(seg[0]) + side * off
+				var b: Vector3 = d * float(seg[1]) + side * off
+				var mn := Vector3(minf(a.x, b.x) - 0.06, 0.5, minf(a.z, b.z) - 0.06)
+				var mx := Vector3(maxf(a.x, b.x) + 0.06, 0.88, maxf(a.z, b.z) + 0.06)
+				mb_pr.box(mn, mx, steel)
+				mb_pr.box(mn + Vector3(0, 0.12, 0), mx - Vector3(0, 0.12, 0), steel * 0.85)
+				_static_box(body, (mn + mx) * 0.5, mx - mn + Vector3(0, 0.3, 0))
 			var t := start
 			while t < ext + stub - 2.0:
+				if t > ta and t < tb:
+					t += 12.0
+					continue
 				var pp: Vector3 = d * t + side * (off + sg * 0.12)
 				mb_pr.cylinder(pp, 0.06, 0.06, 0.95, 5, post)
 				if int(t) % 20 == 0:

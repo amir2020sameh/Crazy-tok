@@ -42,7 +42,7 @@ void fragment() {
 	if (!junction) {
 		float half_w = w * 0.5;
 		// worn tyre tracks
-		float lanes = avenue ? 6.0 : 4.0;
+		float lanes = 6.0;
 		float lane_w = w / lanes;
 		float lc = (floor((v + half_w) / lane_w) + 0.5) * lane_w - half_w;
 		float track = exp(-pow((abs(v - lc) - lane_w * 0.22) / 0.35, 2.0));
@@ -65,8 +65,9 @@ void fragment() {
 			mark = max(mark, dash * (1.0 - smoothstep(0.0, px + 0.02, abs(abs(v) - half_w * 0.67) - 0.07)));
 		} else {
 			float dash = step(fract(u / 6.0), 0.5);
-			mark = max(mark, 1.0 - smoothstep(0.0, px + 0.02, abs(abs(v) - 0.12) - 0.07));       // double yellow-ish centre line
-			mark = max(mark, dash * (1.0 - smoothstep(0.0, px + 0.02, abs(abs(v) - half_w * 0.5) - 0.07)));
+			mark = max(mark, 1.0 - smoothstep(0.0, px + 0.02, abs(abs(v) - 0.12) - 0.07));       // double centre line
+			mark = max(mark, dash * (1.0 - smoothstep(0.0, px + 0.02, abs(abs(v) - half_w * 0.34) - 0.07)));
+			mark = max(mark, dash * (1.0 - smoothstep(0.0, px + 0.02, abs(abs(v) - half_w * 0.67) - 0.07)));
 		}
 		// zebra crossing at both ends
 		if (COLOR.r > 0.5) {
