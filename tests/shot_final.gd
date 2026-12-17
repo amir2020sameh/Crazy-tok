@@ -43,8 +43,8 @@ func _process(_dt: float) -> bool:
 		_save("b_highway")
 		main.vehicle.controls.throttle = 1.0
 	if f == 271:
-		cam.global_position = Vector3(40, 9.0, 12)
-		cam.look_at(Vector3(110, 2.0, 0), Vector3.UP)
+		cam.global_position = Vector3(88, 2.6, 41)
+		cam.look_at(Vector3(88, 2.0, 120), Vector3.UP)
 	if f == 300:
 		_save("c_avenue")
 		return true

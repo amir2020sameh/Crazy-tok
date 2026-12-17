@@ -28,7 +28,7 @@ func _process(_d: float) -> bool:
 		pass
 	acc["tint"] = "none"
 	acc["underglow"] = "off"
-	var look := {"body": Color("#EEEEEE"), "accent": null, "finish": "gloss", "acc": acc}
+	var look := {"body": Color("#F2B705"), "accent": null, "finish": "gloss", "acc": acc}
 	sr.auto_spin = false
 	if f % 6 == 3:
 		sr.yaw = deg_to_rad(views[vi][0]); sr.pitch = deg_to_rad(views[vi][1])

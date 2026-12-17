@@ -39,6 +39,8 @@ var _tpl_lamp_pole: MeshBuilder
 var _tpl_lamp_head: MeshBuilder
 var _tpl_tree: MeshBuilder
 var _tpl_palm: MeshBuilder
+var _tpl_shelter: MeshBuilder
+var _tpl_sign: MeshBuilder
 var _mosque_block := Vector2i(2, 1)
 
 const PAINTS := [
@@ -608,6 +610,17 @@ func _block_props(cx: float, cz: float, mb_pr: MeshBuilder, mb_lh: MeshBuilder) 
 			mb_pr.append_transformed(_tpl_lamp_pole, lxf)
 			mb_lh.append_transformed(_tpl_lamp_head, lxf)
 			_pole_collider(p, 0.2, 3.5)
+		# bus shelter (every few blocks) and road signs at the corners - all facing the road
+		if rng.randf() < 0.22:
+			var sp: Vector3 = base + along * rng.randf_range(-6.0, 6.0) + out * 0.35
+			mb_pr.append_transformed(_tpl_shelter, Transform3D(Basis(Vector3.UP, yaw), sp))
+			_pole_collider(sp, 1.0, 2.6)
+		for sgn in [-1.0, 1.0]:
+			if rng.randf() < 0.45:
+				var gp: Vector3 = base + along * sgn * 29.0 + out * 0.5
+				var fx := Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), gp)
+				mb_pr.append_transformed(_tpl_sign, fx, Color.WHITE)
+				_pole_collider(gp, 0.12, 2.6)
 		for t in [-9.0, 11.0]:
 			if rng.randf() < 0.75:
 				var p: Vector3 = base + along * t - out * 0.9
@@ -810,6 +823,33 @@ func _make_prop_templates() -> void:
 	_tpl_lamp_pole.box(Vector3(0, 6.95, -0.04), Vector3(1.7, 7.1, 0.04), grey)
 	_tpl_lamp_pole.box(Vector3(1.15, 6.95, -0.26), Vector3(2.25, 7.05, 0.26), grey)
 	_tpl_lamp_head.box(Vector3(1.2, 6.83, -0.22), Vector3(2.2, 6.95, 0.22), Color(1, 1, 1))
+
+	# bus shelter: back wall, roof, two posts, bench, route sign (opens towards local +X = towards the road)
+	_tpl_shelter = MeshBuilder.new()
+	var sh := _tpl_shelter
+	var steel := lin(Color("4a5258"))
+	var glass := lin(Color("8fb4c4"))
+	sh.box(Vector3(-0.8, 2.5, -1.7), Vector3(1.0, 2.62, 1.7), lin(Color("2d5f8b")))
+	sh.box(Vector3(-0.82, 0.1, -1.6), Vector3(-0.76, 2.5, 1.6), glass)
+	for zz in [-1.6, 1.6]:
+		sh.box(Vector3(-0.85, 0.0, zz - 0.04), Vector3(-0.75, 2.5, zz + 0.04), steel)
+		sh.box(Vector3(0.85, 0.0, zz - 0.04), Vector3(0.95, 2.5, zz + 0.04), steel)
+	sh.box(Vector3(-0.7, 0.45, -1.4), Vector3(-0.25, 0.52, 1.4), lin(Color("7a5a3a")))
+	sh.box(Vector3(-0.7, 0.0, -1.3), Vector3(-0.62, 0.45, -1.2), steel)
+	sh.box(Vector3(-0.7, 0.0, 1.2), Vector3(-0.62, 0.45, 1.3), steel)
+	sh.box(Vector3(-0.78, 1.3, -1.1), Vector3(-0.72, 2.2, -0.3), lin(Color("f2f2f2")))      # timetable board
+	sh.cylinder(Vector3(1.1, 0, 2.0), 0.04, 0.04, 2.8, 5, steel)
+	sh.box(Vector3(1.04, 2.2, 1.7), Vector3(1.16, 2.8, 2.3), lin(Color("1565c0")))            # route sign
+	sh.box(Vector3(1.16, 2.35, 1.82), Vector3(1.18, 2.65, 2.18), lin(Color("f5f5f5")))
+	# speed-limit sign (faces +X)
+	_tpl_sign = MeshBuilder.new()
+	_tpl_sign.cylinder(Vector3.ZERO, 0.045, 0.045, 2.6, 5, lin(Color("6b7075")))
+	_tpl_sign.box(Vector3(0.05, 1.9, -0.36), Vector3(0.09, 2.62, 0.36), lin(Color("c62828")))
+	_tpl_sign.box(Vector3(0.09, 1.99, -0.27), Vector3(0.11, 2.53, 0.27), lin(Color("f7f7f7")))
+	_tpl_sign.box(Vector3(0.11, 2.12, -0.14), Vector3(0.13, 2.40, -0.07), lin(Color("202020")))
+	_tpl_sign.box(Vector3(0.11, 2.12, 0.04), Vector3(0.13, 2.40, 0.11), lin(Color("202020")))
+	_tpl_sign.box(Vector3(0.11, 2.12, -0.14), Vector3(0.13, 2.17, 0.11), lin(Color("202020")))
+	_tpl_sign.box(Vector3(0.11, 2.35, -0.14), Vector3(0.13, 2.40, 0.11), lin(Color("202020")))
 
 	_tpl_tree = MeshBuilder.new()
 	_tpl_tree.cylinder(Vector3.ZERO, 0.2, 0.13, 2.6, 6, lin(Color("5b4030")))

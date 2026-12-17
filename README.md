@@ -167,3 +167,8 @@ turns visually, the fork/handlebar mesh is part of the body).
   Re-export with `python3 tools/export_models.py`. Paint / rims / accessories still work.
 * **Roads**: asphalt shader with grain, cracks, lane polish, sand creeping from the edges and retro-reflective paint at night; the four avenues leaving the city
   are now desert highways with steel guardrails (collidable), reflector posts, street lamps and date palms (`CityGenerator._make_highway_edges`).
+* **Bus** is now a selectable vehicle (city bus, ~50 km/h top speed).
+* **Car carrier** (ناقلة سيارات): two-deck lorry carrying 6 cars, selectable, top speed ~53 km/h (`build_carrier` in models3.py).
+* **Classic tuk-tuk** rebuilt in the black + yellow livery (red visor, chrome round headlamp, open bench).
+* City: bus shelters and speed-limit signs along the pavements; tuk-tuk visor/windscreen reworked.
+* Stability: lighter models (halved triangles), simpler road shader, 16 traffic vehicles, 1024 shadow map; tests/soak_test.gd for long-run checks.

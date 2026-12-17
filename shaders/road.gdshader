@@ -31,13 +31,12 @@ void fragment() {
 	vec3 asphalt = mix(vec3(0.10, 0.10, 0.108), vec3(0.19, 0.19, 0.195), n);
 	asphalt *= 0.85 + 0.3 * coarse;
 	// aggregate grain (fades out with distance so it never shimmers) + hairline cracks + stone speckle
-	float grain = vnoise(wpos.xz * 22.0) * 0.6 + vnoise(wpos.xz * 57.0) * 0.4;
-	asphalt *= 1.0 + (grain - 0.5) * 0.55 * (1.0 - smoothstep(0.1, 0.5, max(fwidth(wpos.x), fwidth(wpos.z))));
+	float grain = vnoise(wpos.xz * 18.0);
+	asphalt *= 1.0 + (grain - 0.5) * 0.35;
 	float crk = abs(vnoise(wpos.xz * vec2(0.9, 0.35) + 11.0) - 0.5);
 	float cracks = 1.0 - smoothstep(0.0, 0.018, crk);
 	asphalt *= 1.0 - 0.45 * cracks;
-	float speck = step(0.985, vnoise(wpos.xz * 31.0 + 3.0));
-	asphalt += vec3(0.10) * speck * (1.0 - smoothstep(0.1, 0.4, max(fwidth(wpos.x), fwidth(wpos.z))));
+
 	vec3 col = asphalt;
 	float rough = 0.88;
 	if (!junction) {

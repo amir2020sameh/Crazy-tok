@@ -43,17 +43,18 @@ const MODELS := [
 	{"id": "suv", "name": "جيب 4×4", "glb": "suv", "desc": "قوي وتقيل شوية", "speed": 1.1, "accel": 0.95, "handling": 0.9, "width": 1.2, "tank": 60, "full_cost": 230, "mass": 1800.0, "stage1": true},
 	{"id": "pickup", "name": "ربع نقل", "glb": "pickup", "desc": "شغّال ومحمّل", "speed": 0.95, "accel": 0.85, "handling": 0.9, "width": 1.2, "tank": 55, "full_cost": 210, "mass": 1600.0, "stage1": true},
 	{"id": "microbus", "name": "ميكروباص", "glb": "microbus", "desc": "كبير وتقيل في اللف", "speed": 1.0, "accel": 0.8, "handling": 0.85, "width": 1.2, "tank": 60, "full_cost": 250, "mass": 2000.0, "stage1": true},
+	{"id": "carrier", "name": "ناقلة سيارات", "glb": "carrier", "desc": "تريلة بتشيل ٦ عربيات.. تقيلة ومحتاجة غيارات", "speed": 0.9, "accel": 0.5, "handling": 0.6, "width": 1.25, "tank": 150, "full_cost": 450, "mass": 12000.0, "stage1": true},
 	{"id": "tractor", "name": "جرار", "glb": "tractor", "desc": "بطيء بس جامد", "speed": 0.65, "accel": 0.7, "handling": 0.85, "width": 1.3, "tank": 60, "full_cost": 260, "mass": 3000.0, "stage1": false},
 	{"id": "trailer", "name": "تريلة", "glb": "trailer", "desc": "عملاقة.. تقيلة في التسارع واللف", "speed": 0.95, "accel": 0.5, "handling": 0.6, "width": 1.1, "tank": 120, "full_cost": 420, "mass": 14000.0, "stage1": false},
 	{"id": "airliner", "name": "طيارة ركاب", "glb": "airliner", "desc": "بتطير فوق الطريق", "speed": 1.35, "accel": 0.9, "handling": 0.9, "width": 1.5, "tank": 200, "full_cost": 600, "mass": 20000.0, "stage1": false},
 	{"id": "heli", "name": "هليكوبتر", "glb": "heli", "desc": "خفيفة وسريعة في اللف", "speed": 1.2, "accel": 1.1, "handling": 1.2, "width": 1.0, "tank": 90, "full_cost": 380, "mass": 1200.0, "stage1": false},
-	{"id": "bus", "name": "أتوبيس", "glb": "bus", "desc": "أكبر واحد في الشارع", "speed": 0.85, "accel": 0.6, "handling": 0.65, "width": 1.25, "tank": 100, "full_cost": 380, "mass": 9000.0, "stage1": false},
+	{"id": "bus", "name": "أتوبيس", "glb": "bus", "desc": "أكبر واحد في الشارع", "speed": 0.85, "accel": 0.6, "handling": 0.65, "width": 1.25, "tank": 100, "full_cost": 380, "mass": 9000.0, "stage1": true},
 ]
 
 
 const EN_NAMES := {
 	"ape": "Ape Tuk-tuk", "classic": "Classic Tuk-tuk", "koko": "Koko Tuk-tuk", "moto": "Motorcycle", "scooter": "Scooter",
-	"hatch": "Hatchback", "fiat": "Fiat 128", "sedan": "Sedan", "taxi": "Taxi", "suv": "SUV", "pickup": "Pickup", "microbus": "Microbus",
+	"hatch": "Hatchback", "fiat": "Fiat 128", "sedan": "Sedan", "taxi": "Taxi", "suv": "SUV", "pickup": "Pickup", "microbus": "Microbus", "bus": "City bus", "carrier": "Car carrier",
 }
 
 static func en_name(model: Dictionary) -> String:
