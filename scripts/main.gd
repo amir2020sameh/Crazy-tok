@@ -37,6 +37,7 @@ var ready_to_drive := false
 
 func _ready() -> void:
 	SaveData.load_all()
+	_crash_guard_start()
 	_setup_input_map()
 	_ensure_buses()
 	_build_loading()
@@ -121,6 +122,7 @@ func _build_world() -> void:
 	hud.show()
 	touch.show()
 	ready_to_drive = true
+	_play_start_ms = Time.get_ticks_msec()
 
 
 func _index_of(id: String) -> int:
@@ -321,11 +323,16 @@ func _apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(SaveData.setting("master")), 0.0001)))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), linear_to_db(maxf(float(SaveData.setting("music")), 0.0001)))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(float(SaveData.setting("sfx")), 0.0001)))
+	var safe := SaveData.safe_level()
 	var q := clampi(int(SaveData.setting("quality")), 0, 2)
-	get_viewport().scaling_3d_scale = QUALITY_SCALE[q]
+	if safe > 0:
+		q = 0
+	get_viewport().scaling_3d_scale = QUALITY_SCALE[q] if safe < 2 else 0.55
 	get_viewport().msaa_3d = Viewport.MSAA_2X if q == 2 else Viewport.MSAA_DISABLED
+	_apply_render_res(safe)
+	cam.far = [4600.0, 1800.0, 1100.0][safe]
 	if atmo and atmo.sun:
-		atmo.sun.shadow_enabled = bool(SaveData.setting("shadows"))
+		atmo.sun.shadow_enabled = bool(SaveData.setting("shadows")) and safe == 0
 		atmo.cycle_on = bool(SaveData.setting("day_cycle"))
 	var mult: float = CAM_DIST_MULT[clampi(int(SaveData.setting("cam_dist")), 0, 2)]
 	cam.distance = 6.3 * mult
@@ -336,6 +343,10 @@ func _apply_settings() -> void:
 # ---- input / lifecycle -----------------------------------------------------------------------------------------------
 func _process(_dt: float) -> void:
 	if ready_to_drive:
+		_watchdog(_dt)
+		if _last_clean_msg != "" and gameplay:
+			gameplay.toast(_last_clean_msg, Color(1.0, 0.8, 0.3))
+			_last_clean_msg = ""
 		hud.clock_text = atmo.clock_text()
 		_autosave_t += _dt
 		if _autosave_t >= AUTOSAVE_SEC and not get_tree().paused:
@@ -348,12 +359,70 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_back_pressed()
+		NOTIFICATION_APPLICATION_RESUMED:
+			SaveData.data["running"] = true
+			SaveData.save()
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
 			if ready_to_drive and not menu.visible:
 				_sync_to_save()
+			SaveData.data["running"] = false          # leaving normally (home button, back, close) is not a crash
 			SaveData.save()
 			if what == NOTIFICATION_WM_CLOSE_REQUEST:
 				get_tree().quit()
+
+
+# ---- crash guard -----------------------------------------------------------------------------------------------------
+## If the previous session never reached a normal pause / close, the app was killed (out of memory, GPU reset, overheating...).
+## Then the next start automatically uses a lighter mode: lower resolution, no shadows, fewer cars / pedestrians, shorter view.
+## A frame-rate watchdog does the same while playing if the phone cannot keep up (throttling is a common reason for being killed).
+var _slow_t := 0.0
+var _play_start_ms := 0
+var _last_clean_msg := ""
+
+
+func _crash_guard_start() -> void:
+	if bool(SaveData.data.get("running", false)):
+		SaveData.data["crash_count"] = int(SaveData.data.get("crash_count", 0)) + 1
+		SaveData.data["safe_level"] = mini(SaveData.safe_level() + 1, 2)
+		_last_clean_msg = "Last session ended unexpectedly - lighter graphics enabled  |  الأداء اتخفف"
+		print("CRASH GUARD: previous session did not exit cleanly -> safe_level=", SaveData.safe_level())
+	SaveData.data["running"] = true
+	SaveData.save()
+	print("Crazy Tuk-Tuk start: safe_level=", SaveData.safe_level(), " crashes=", SaveData.data.get("crash_count", 0),
+			" mobile=", OS.has_feature("mobile"), " gpu=", RenderingServer.get_video_adapter_name())
+
+
+## Phones render the whole game at 720p (or lower in safe mode) and upscale: big saving of GPU fill rate, heat and memory.
+func _apply_render_res(_safe: int) -> void:
+	var lowres := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--lowres")
+	var win := get_window()
+	if not lowres:
+		return
+	var h := 720                                   # the UI is laid out for 720 p, so the virtual size stays fixed in every mode
+	win.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	win.content_scale_size = Vector2i(int(h * 16.0 / 9.0), h)
+
+
+func _watchdog(dt: float) -> void:
+	if not (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--lowres")):
+		return
+	if get_tree().paused or SaveData.safe_level() >= 2 or OS.get_cmdline_user_args().has("--nowatchdog"):
+		return
+	if Time.get_ticks_msec() < _play_start_ms + 20000:       # ignore the loading / first seconds
+		return
+	if Engine.get_frames_per_second() < 20:
+		_slow_t += dt
+	else:
+		_slow_t = maxf(0.0, _slow_t - dt * 2.0)
+	if _slow_t > 8.0:
+		_slow_t = 0.0
+		SaveData.data["safe_level"] = SaveData.safe_level() + 1
+		SaveData.save()
+		_apply_settings()
+		print("WATCHDOG: low fps -> safe_level=", SaveData.safe_level())
+		if gameplay:
+			gameplay.toast("Game is running slow - graphics lowered  |  الأداء اتخفف", Color(1.0, 0.8, 0.3))
 
 
 func _back_pressed() -> void:

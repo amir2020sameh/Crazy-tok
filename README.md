@@ -183,3 +183,14 @@ turns visually, the fork/handlebar mesh is part of the body).
 - Each town has a green name gantry (English + Arabic). Code: scripts/world/landmarks.gd. Hills pushed farther out.
 - Everything is merged into 5 meshes, no shadows, towns have a visibility range, so cost stays low.
 - Tests: tests/shot_cities.gd, tests/shot_cities2.gd (screenshots).
+
+## Update v9 - 6-lane roads + crash guard
+- Avenues/highways are now 24 m wide (6 lanes: 3 each way + median), streets 14 m (4 lanes). Lane markings, traffic lanes,
+  gas stations, roundabout (r 8.5), highway rails and all the Egyptian landmarks were re-fitted to the new width.
+- Crash guard (scripts/main.gd): the game marks "running" in the save file and clears it on a normal pause / close. If the next
+  start finds it still set, the last session was killed (out of memory, GPU, overheating) -> safe_level +1:
+  level 1 = low resolution scale, no shadows, light traffic / pedestrians, view distance 1800 m; level 2 = even lower, 1100 m.
+- Frame-rate watchdog: on phones, 8 s below 20 fps while driving raises safe_level automatically (toast shown).
+- On phones the whole game renders at 720p and is upscaled (Window content scale mode = viewport) - far less GPU load/heat.
+- File logging enabled on Android (project.godot [debug]); logs are in the app's user:// logs folder.
+- Test flags: `--lowres` simulates the phone resolution mode, `--nowatchdog` disables the watchdog.

@@ -14,6 +14,9 @@ static var _loaded := false
 static func defaults() -> Dictionary:
 	return {
 		"version": VERSION,
+		"running": false,         # true while a session is open; still true at next launch => the last session crashed
+		"crash_count": 0,
+		"safe_level": 0,          # 0 normal, 1 reduced (low res, no shadows, few cars), 2 minimal
 		"money": GameConfig.START_MONEY,
 		"vehicle": "ape",
 		"driver": 0,
@@ -71,6 +74,12 @@ static func reset_progress() -> void:
 	data = defaults()
 	data["settings"] = keep
 	save()
+
+
+static func safe_level() -> int:
+	if not _loaded:
+		load_all()
+	return clampi(int(data.get("safe_level", 0)), 0, 2)
 
 
 static func setting(key: String) -> Variant:

@@ -14,6 +14,7 @@ var rng := RandomNumberGenerator.new()
 var body: StaticBody3D
 var ext := 0.0
 var len := 0.0
+var HW := 12.0
 var mb_big := MeshBuilder.new()      # pyramids / sphinx / temples (always visible - huge)
 var mb_town := MeshBuilder.new()     # town buildings (range limited)
 var mb_lh := MeshBuilder.new()       # lantern (emissive)
@@ -45,6 +46,7 @@ func run() -> void:
 	rng.seed = 2024
 	ext = city.city_half
 	len = GameConfig.HIGHWAY_LEN
+	HW = GameConfig.AVENUE_W * 0.5
 	body = StaticBody3D.new()
 	body.name = "LandmarkColliders"
 	body.set_meta("grip", 0.9)
@@ -227,7 +229,7 @@ func _ram(d: Vector3, t: float, s: float, ang: float) -> void:
 
 func _temple(d: Vector3, t0: float, s0: float, ang: float, k: float) -> void:
 	# local frame: x forward from the pylon plane, z sideways.  gate opening 24 k wide.
-	var gate := 24.0 * k
+	var gate := (2.0 * HW + 8.0) * k
 	for sg: float in [-1.0, 1.0]:
 		var zc: float = sg * (gate * 0.5 + 15.0 * k)
 		_frustum(mb_big, d, t0, s0, ang, 0.0, zc, 10.0 * k, 30.0 * k, 8.0 * k, 25.0 * k, 36.0 * k, SAND, 5)
@@ -238,18 +240,18 @@ func _temple(d: Vector3, t0: float, s0: float, ang: float, k: float) -> void:
 	for i in n:
 		var x := (16.0 + i * 13.0) * k
 		for sg: float in [-1.0, 1.0]:
-			var p := _LP(d, t0, s0, ang, x, sg * 12.0 * k)
+			var p := _LP(d, t0, s0, ang, x, sg * (gate * 0.5 + 2.0 * k))
 			_column_at(p, 2.2 * k, 22.0 * k)
-			var p2 := _LP(d, t0, s0, ang, x, sg * 27.0 * k)
+			var p2 := _LP(d, t0, s0, ang, x, sg * (gate * 0.5 + 17.0 * k))
 			_column_at(p2, 1.8 * k, 16.0 * k)
 	var hall_len := (16.0 + (n - 1) * 13.0 + 8.0) * k
 	for sg: float in [-1.0, 1.0]:
-		_part(mb_big, d, t0, s0, ang, hall_len * 0.5 + 4.0 * k, 16.0 * k, sg * 27.0 * k, Vector3(hall_len, 2.0 * k, 26.0 * k), SAND_L, false)       # roof of the aisle
-		_part(mb_big, d, t0, s0, ang, hall_len * 0.5 + 4.0 * k, 0.0, sg * 41.0 * k, Vector3(hall_len, 18.0 * k, 2.0 * k), SAND_D, true)               # outer wall
-		_part(mb_big, d, t0, s0, ang, hall_len * 0.5 + 4.0 * k, 22.0 * k, sg * 12.0 * k, Vector3(hall_len, 1.8 * k, 4.4 * k), SAND_L, false)          # architrave
+		_part(mb_big, d, t0, s0, ang, hall_len * 0.5 + 4.0 * k, 16.0 * k, sg * (gate * 0.5 + 17.0 * k), Vector3(hall_len, 2.0 * k, 26.0 * k), SAND_L, false)       # roof of the aisle
+		_part(mb_big, d, t0, s0, ang, hall_len * 0.5 + 4.0 * k, 0.0, sg * (gate * 0.5 + 31.0 * k), Vector3(hall_len, 18.0 * k, 2.0 * k), SAND_D, true)               # outer wall
+		_part(mb_big, d, t0, s0, ang, hall_len * 0.5 + 4.0 * k, 22.0 * k, sg * (gate * 0.5 + 2.0 * k), Vector3(hall_len, 1.8 * k, 4.4 * k), SAND_L, false)          # architrave
 	# obelisks in front of the pylon
 	for sg: float in [-1.0, 1.0]:
-		var q := _LP(d, t0, s0, ang, -16.0 * k, sg * 22.0 * k)
+		var q := _LP(d, t0, s0, ang, -16.0 * k, sg * (gate * 0.5 + 10.0 * k))
 		_obelisk_at(q, 30.0 * k)
 
 
@@ -287,7 +289,7 @@ func _luxor(d: Vector3) -> void:
 	var t := ext + 40.0
 	while t < tp - 30.0:                        # avenue of ram-headed sphinxes
 		for sg: float in [-1.0, 1.0]:
-			_ram(d, t, sg * 15.5, PI * 0.5 * sg)
+			_ram(d, t, sg * (HW + 7.5), PI * 0.5 * sg)
 		t += 15.0
 	_temple(d, tp, 0.0, 0.0, 1.0)
 	_town(d, ext + 700.0, ext + 930.0, 1)
@@ -329,12 +331,12 @@ func _aswan(d: Vector3) -> void:
 	var rt := ext + 500.0
 	var rw := 90.0
 	# the Nile crosses the road under a bridge
-	_water(d, rt, rt + rw, -1700.0, -10.0, Color("2a7fa8"))
-	_water(d, rt, rt + rw, 10.0, 1700.0, Color("2a7fa8"))
+	_water(d, rt, rt + rw, -1700.0, -(HW + 2.0), Color("2a7fa8"))
+	_water(d, rt, rt + rw, HW + 2.0, 1700.0, Color("2a7fa8"))
 	for sg: float in [-1.0, 1.0]:
-		_ob(mb_big, d, rt + rw * 0.5, sg * 9.9, 0.0, Vector3(rw, 1.4, 0.8), 0.0, STONE, true)           # bridge parapet
+		_ob(mb_big, d, rt + rw * 0.5, sg * (HW + 1.9), 0.0, Vector3(rw, 1.4, 0.8), 0.0, STONE, true)           # bridge parapet
 		for k in 6:
-			_ob(mb_big, d, rt + 4.0 + k * (rw - 8.0) / 5.0, sg * 9.9, 0.0, Vector3(1.6, 3.2, 1.6), 0.0, STONE.lightened(0.1))
+			_ob(mb_big, d, rt + 4.0 + k * (rw - 8.0) / 5.0, sg * (HW + 1.9), 0.0, Vector3(1.6, 3.2, 1.6), 0.0, STONE.lightened(0.1))
 	for k in 5:                                                      # feluccas
 		var tt := rt + 12.0 + rng.randf() * (rw - 24.0)
 		var ss := (30.0 + rng.randf() * 200.0) * (1.0 if k % 2 == 0 else -1.0)
@@ -384,7 +386,7 @@ func _town(d: Vector3, t0: float, t1: float, style: int) -> void:
 			while t < t1:
 				var w := rng.randf_range(12.0, 22.0)
 				var depth := rng.randf_range(14.0, 20.0)
-				var s_in := 16.0 + row * 32.0
+				var s_in := HW + 8.0 + row * 32.0
 				var floors := rng.randi_range(2, 5) if style != 3 else rng.randi_range(1, 2)
 				if style == 2:
 					floors += 1
@@ -408,7 +410,7 @@ func _town(d: Vector3, t0: float, t1: float, style: int) -> void:
 	var tt := t0
 	while tt < t1:
 		for sg: float in [-1.0, 1.0]:
-			var p := _P(d, tt, sg * 12.5)
+			var p := _P(d, tt, sg * (HW + 4.5))
 			mb_town.append_transformed(city._tpl_palm, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p))
 		tt += 18.0
 
@@ -428,9 +430,9 @@ func _minaret(d: Vector3, t: float, s: float) -> void:
 func _gantry(d: Vector3, t: float, en: String, ar: String) -> void:
 	var dark := Color("55595e")
 	for sg: float in [-1.0, 1.0]:
-		_ob(mb_big, d, t, sg * 11.6, 0.0, Vector3(0.5, 8.0, 0.5), 0.0, dark, true)
-	_ob(mb_big, d, t, 0.0, 6.2, Vector3(0.4, 2.8, 24.0), 0.0, Color("1b6b3a"))
-	_ob(mb_big, d, t - 0.21, 0.0, 6.4, Vector3(0.05, 0.12, 23.0), 0.0, Color("f0f0f0"))
+		_ob(mb_big, d, t, sg * (HW + 3.6), 0.0, Vector3(0.5, 8.0, 0.5), 0.0, dark, true)
+	_ob(mb_big, d, t, 0.0, 6.2, Vector3(0.4, 2.8, 2.0 * HW + 8.0), 0.0, Color("1b6b3a"))
+	_ob(mb_big, d, t - 0.21, 0.0, 6.4, Vector3(0.05, 0.12, 2.0 * HW + 7.0), 0.0, Color("f0f0f0"))
 	var lbl := Label3D.new()
 	lbl.text = en + "\n" + ar
 	lbl.font = _font
@@ -457,8 +459,8 @@ func _water(d: Vector3, t0: float, t1: float, s0: float, s1: float, col: Color) 
 func _plaza(d: Vector3, i: int) -> void:
 	var t0 := ext + len
 	var t1 := t0 + 70.0
-	var p0 := _P(d, t0, -36.0)
-	var p1 := _P(d, t1, 36.0)
+	var p0 := _P(d, t0, -(HW + 30.0))
+	var p1 := _P(d, t1, HW + 30.0)
 	var x0 := minf(p0.x, p1.x)
 	var x1 := maxf(p0.x, p1.x)
 	var z0 := minf(p0.z, p1.z)

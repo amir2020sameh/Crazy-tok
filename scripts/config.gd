@@ -7,8 +7,8 @@ const DEBUG_KEYS := false            # N = day/night preview, C = next colour, V
 # --- world layout (metres) ---
 const BLOCK := 64.0                  # building block size
 const SIDEWALK := 3.0
-const STREET_W := 10.0               # asphalt width of an ordinary street
-const AVENUE_W := 16.0               # asphalt width of the two main avenues (x = 0 and z = 0)
+const STREET_W := 14.0               # asphalt width of an ordinary street (4 lanes)
+const AVENUE_W := 24.0               # asphalt width of the two main avenues / highways: 6 lanes (3 each way) + median
 const GRID_HALF := 4                 # road lines -4..4 => 8 x 8 blocks
 const CURB_H := 0.18
 const CURB_BEVEL := 0.30             # curbs are bevelled so wheels roll up them instead of hitting a wall
@@ -52,7 +52,9 @@ const PASSENGERS_ON := true
 
 # --- chosen in the start menu (Settings page), see SaveData ---
 static func traffic_count() -> int:
-	return [8, TRAFFIC_COUNT, 36][clampi(int(SaveData.setting("traffic")), 0, 2)]
+	var i := 0 if SaveData.safe_level() > 0 else clampi(int(SaveData.setting("traffic")), 0, 2)
+	return [8, TRAFFIC_COUNT, 36][i]
 
 static func ped_count() -> int:
-	return [30, PED_COUNT, 120][clampi(int(SaveData.setting("peds")), 0, 2)]
+	var i := 0 if SaveData.safe_level() > 0 else clampi(int(SaveData.setting("peds")), 0, 2)
+	return [30, PED_COUNT, 120][i]

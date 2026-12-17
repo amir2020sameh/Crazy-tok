@@ -688,7 +688,7 @@ func _make_avenue_medians() -> void:
 func _make_highway_edges() -> void:
 	var ext := city_half
 	var stub := GameConfig.HIGHWAY_LEN
-	var hw := 8.0                                 # avenue half width
+	var hw := GameConfig.AVENUE_W * 0.5           # avenue half width
 	var mb_pr := MeshBuilder.new()
 	var mb_lh := MeshBuilder.new()
 	var steel := lin(Color("aeb4ba"))
@@ -747,7 +747,7 @@ func _make_highway_edges() -> void:
 
 func _make_roundabout() -> void:
 	var y := GameConfig.CURB_H
-	var r := 5.2
+	var r := 8.5
 	var mb := MeshBuilder.new()
 	var sides := 28
 	# painted curb ring + paved top

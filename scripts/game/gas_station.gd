@@ -43,8 +43,8 @@ static func build(city: CityGenerator, parent: Node3D) -> Array:
 		for px in [cx - 6.5, cx + 6.5]:
 			mb.cylinder(Vector3(px, 0.22, zc), 0.15, 0.15, 4.4, 8, white)
 			_cyl_collider(body, Vector3(px, 2.4, zc), 0.18, 4.4)
-		var zlo := minf(s * 2.4, s * 9.0)
-		var zhi := maxf(s * 2.4, s * 9.0)
+		var zlo := minf(s * (z_in - 4.2), s * (half_w + 1.0))
+		var zhi := maxf(s * (z_in - 4.2), s * (half_w + 1.0))
 		mb.box(Vector3(cx - 8.5, 4.6, zlo), Vector3(cx + 8.5, 5.05, zhi), white)
 		mb.box(Vector3(cx - 8.6, 4.5, zlo - 0.05), Vector3(cx + 8.6, 5.35, zlo + 0.18), red)
 		mb.box(Vector3(cx - 8.6, 4.5, zhi - 0.18), Vector3(cx + 8.6, 5.35, zhi + 0.05), red)
@@ -66,14 +66,14 @@ static func build(city: CityGenerator, parent: Node3D) -> Array:
 		lbl.no_depth_test = false
 		parent.add_child(lbl)
 		# refuel zone = the lane next to the island
-		var lane_a := 2.8
-		var lane_b := 6.3
+		var lane_a := z_in - 3.8
+		var lane_b := z_in - 0.3
 		var zone := Rect2(cx - 8.0, minf(s * lane_a, s * lane_b), 16.0, lane_b - lane_a)
 		out.append({
 			"name": "Gas station %d" % (k + 1),
-			"pos": Vector3(cx, 0.0, s * 4.5),
+			"pos": Vector3(cx, 0.0, s * (z_in - 2.1)),
 			"zone": zone,
-			"tow_pos": Vector3(cx - 14.0, 0.45, s * 4.48),
+			"tow_pos": Vector3(cx - 14.0, 0.45, s * (z_in - 2.12)),
 			"tow_yaw": -PI * 0.5 if s > 0.0 else PI * 0.5,       # eastbound / westbound
 		})
 	var mat := StandardMaterial3D.new()

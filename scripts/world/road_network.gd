@@ -8,6 +8,11 @@ extends RefCounted
 const DIRS := [Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 0, -1)]
 const DI := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 const LANE_FRAC := 0.28
+
+
+## offset of a driving lane centre from the road centre line: the middle of 3 lanes on avenues, inner lane on streets
+static func _lo(w: float) -> float:
+	return w * LANE_FRAC if w > 20.0 else w * 0.14
 const TURN_SAMPLES := 8
 
 var line_c: Array[float] = []
@@ -50,8 +55,8 @@ func exit_point(p: Vector2i, d: int) -> Vector3:
 	var f: Vector3 = DIRS[d]
 	var r := right_of(d)
 	if d % 2 == 0:
-		return Vector3(c.x + f.x * line_w[p.x] * 0.5, 0.0, c.z + r.z * line_w[p.y] * LANE_FRAC)
-	return Vector3(c.x + r.x * line_w[p.x] * LANE_FRAC, 0.0, c.z + f.z * line_w[p.y] * 0.5)
+		return Vector3(c.x + f.x * line_w[p.x] * 0.5, 0.0, c.z + r.z * _lo(line_w[p.y]))
+	return Vector3(c.x + r.x * _lo(line_w[p.x]), 0.0, c.z + f.z * line_w[p.y] * 0.5)
 
 
 ## Where a vehicle driving in direction d ENTERS junction p.
@@ -60,8 +65,8 @@ func entry_point(p: Vector2i, d: int) -> Vector3:
 	var f: Vector3 = DIRS[d]
 	var r := right_of(d)
 	if d % 2 == 0:
-		return Vector3(c.x - f.x * line_w[p.x] * 0.5, 0.0, c.z + r.z * line_w[p.y] * LANE_FRAC)
-	return Vector3(c.x + r.x * line_w[p.x] * LANE_FRAC, 0.0, c.z - f.z * line_w[p.y] * 0.5)
+		return Vector3(c.x - f.x * line_w[p.x] * 0.5, 0.0, c.z + r.z * _lo(line_w[p.y]))
+	return Vector3(c.x + r.x * _lo(line_w[p.x]), 0.0, c.z - f.z * line_w[p.y] * 0.5)
 
 
 ## Allowed manoeuvres at junction p for a vehicle arriving with direction d.
