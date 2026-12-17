@@ -4,6 +4,10 @@ extends Control
 
 var vehicle: ArcadeVehicle
 var reverse_on := false
+var gear_label := "1"           # "R", "1".. "5"  (set by main)
+var auto_gear := false
+var rpm := 0.0
+var over_rev := false
 var show_fps := true
 var clock_text := ""
 var radio_text := ""
@@ -72,9 +76,20 @@ func _draw() -> void:
 	draw_string_outline(_font, c + Vector2(-ts.x * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0, 0, 0, 0.7))
 	draw_string(_font, c + Vector2(-ts.x * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1))
 	draw_string(_font, c + Vector2(-30, 26), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.85))
-	var gear := "R" if reverse_on else "D"
-	draw_string_outline(_font, c + Vector2(70, 0), gear, HORIZONTAL_ALIGNMENT_LEFT, -1, 44, 6, Color(0, 0, 0, 0.7))
-	draw_string(_font, c + Vector2(70, 0), gear, HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Color(1.0, 0.8, 0.2) if not reverse_on else Color(0.5, 0.75, 1.0))
+	var gear := "R" if reverse_on else gear_label
+	var gcol := Color(0.5, 0.75, 1.0) if reverse_on else Color(1.0, 0.8, 0.2)
+	draw_string_outline(_font, c + Vector2(70, 0), gear, HORIZONTAL_ALIGNMENT_LEFT, -1, 54, 7, Color(0, 0, 0, 0.7))
+	draw_string(_font, c + Vector2(70, 0), gear, HORIZONTAL_ALIGNMENT_LEFT, -1, 54, gcol)
+	var mode := "AUTO" if auto_gear else "MANUAL"
+	draw_string_outline(_font, c + Vector2(70, 24), mode, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color(0, 0, 0, 0.7))
+	draw_string(_font, c + Vector2(70, 24), mode, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.85))
+	# rev bar: green -> yellow -> red at the limiter, with a blinking "shift" hint
+	var rb := Rect2(c.x - 110.0, c.y + 40.0, 220.0, 9.0)
+	draw_rect(rb.grow(2), Color(0, 0, 0, 0.55), true)
+	var rc := Color(0.35, 0.85, 0.4).lerp(Color(1.0, 0.8, 0.15), clampf((rpm - 0.55) * 3.0, 0.0, 1.0)).lerp(Color(0.95, 0.2, 0.15), clampf((rpm - 0.88) * 8.0, 0.0, 1.0))
+	draw_rect(Rect2(rb.position, Vector2(rb.size.x * clampf(rpm, 0.0, 1.0), rb.size.y)), rc, true)
+	if over_rev and int(Time.get_ticks_msec() / 220) % 2 == 0:
+		_outlined("SHIFT UP  +", Vector2(c.x - 62, c.y + 78), 22, Color(1.0, 0.6, 0.15))
 	if show_fps:
 		draw_string_outline(_font, Vector2(18, 34), "%d fps" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, Color(0, 0, 0, 0.7))
 		draw_string(_font, Vector2(18, 34), "%d fps" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.7, 1.0, 0.7))

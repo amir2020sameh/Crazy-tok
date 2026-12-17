@@ -16,7 +16,7 @@ const NEAR_DETAIL_RANGE := 140.0     # balconies / awnings / AC units are only d
 const ROAD_STUB := 220.0             # roads keep going this far beyond the city into the open desert
 
 # --- vehicle ---
-const BASE_TOP_SPEED := 24.0         # m/s (~86 km/h) for a 1.0 speed multiplier, like baseMax in game.dart
+const BASE_TOP_SPEED := 16.5         # m/s (~60 km/h) for a 1.0 speed multiplier - a medium, city-friendly top speed (was 24 m/s = 86 km/h)
 
 # --- Stage 2: living city ---
 const TRAFFIC_COUNT := 22            # AI vehicles alive at once (they are recycled around the player). Lower on weak phones.

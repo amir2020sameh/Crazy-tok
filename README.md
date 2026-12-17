@@ -153,3 +153,17 @@ turns visually, the fork/handlebar mesh is part of the body).
 * Cars/bikes/buses exist as models + stats but only the three tuk-tuks are tuned and selectable.
 * Day/night is a static preview toggle; the animated cycle, traffic, pedestrians, fuel, garage, passengers, radio, voices, menus, saved progress are the next stages.
 * Shop signs are colour bands, not Arabic text yet (needs a bundled Arabic font — comes with the menus stage).
+
+## Update — realistic cars, real roads, medium speed, gearbox
+* **Speed**: `GameConfig.BASE_TOP_SPEED` 24 -> 16.5 m/s: a sedan tops out at ~68 km/h, a tuk-tuk ~60 km/h (was ~100).
+* **Gearbox** (`ArcadeVehicle`): 5 forward gears + R. Each gear has its own top speed (22 / 40 / 60 / 80 / 100 % of the vehicle's top speed) and pull
+  (1st strong and short, 5th long and weak; pulling away in a tall gear lugs). Engine rpm / sound follow the gear.
+  * **MAN** (default): you pick the gear - **+** / **−** buttons (left of the pedals), keys **E / Q** (or Shift / Ctrl). **−** in 1st at a standstill = reverse, **+** from reverse = 1st.
+    The rev bar turns red and **SHIFT UP +** blinks at the limiter.
+  * **AUTO**: tap the MAN/AUTO button or key **T** (also in Settings -> Controls -> Automatic gearbox). Touching +/− in AUTO takes over manually.
+  * Tests: `tests/gear_test.gd`.
+* **Cars**: `tools/legacy_models/models3.py` — new sedan, taxi, hatchback, SUV (roof rails, spare wheel), pickup (roof light bar, bull bar, fender flares, mud tyres),
+  microbus and city bus (LED destination board, door bands) with smooth shells, tinted glasshouse + pillars, lamps, grilles, alloy wheels with tread.
+  Re-export with `python3 tools/export_models.py`. Paint / rims / accessories still work.
+* **Roads**: asphalt shader with grain, cracks, lane polish, sand creeping from the edges and retro-reflective paint at night; the four avenues leaving the city
+  are now desert highways with steel guardrails (collidable), reflector posts, street lamps and date palms (`CityGenerator._make_highway_edges`).

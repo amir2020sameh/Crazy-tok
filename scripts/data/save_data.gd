@@ -31,6 +31,7 @@ static func defaults() -> Dictionary:
 			"cam_dist": 1,            # 0 close, 1 normal, 2 far
 			"cam_sens": 1.0,
 			"steer_sens": 1.0,
+			"auto_gear": false,       # false = manual gearbox (choose 1st..5th), true = automatic
 			"start_time": 1,          # 0 morning, 1 noon, 2 evening, 3 night
 			"day_cycle": true,
 			"infinite_fuel": false,

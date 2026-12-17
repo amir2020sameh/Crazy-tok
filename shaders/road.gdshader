@@ -28,8 +28,16 @@ void fragment() {
 	float lod = smoothstep(0.15, 0.6, px);
 	float n = vnoise(wpos.xz * 0.9) * 0.6 + vnoise(wpos.xz * 4.1) * 0.4;
 	float coarse = vnoise(wpos.xz * 0.07);
-	vec3 asphalt = mix(vec3(0.13, 0.13, 0.135), vec3(0.20, 0.20, 0.205), n);
+	vec3 asphalt = mix(vec3(0.10, 0.10, 0.108), vec3(0.19, 0.19, 0.195), n);
 	asphalt *= 0.85 + 0.3 * coarse;
+	// aggregate grain (fades out with distance so it never shimmers) + hairline cracks + stone speckle
+	float grain = vnoise(wpos.xz * 22.0) * 0.6 + vnoise(wpos.xz * 57.0) * 0.4;
+	asphalt *= 1.0 + (grain - 0.5) * 0.55 * (1.0 - smoothstep(0.1, 0.5, max(fwidth(wpos.x), fwidth(wpos.z))));
+	float crk = abs(vnoise(wpos.xz * vec2(0.9, 0.35) + 11.0) - 0.5);
+	float cracks = 1.0 - smoothstep(0.0, 0.018, crk);
+	asphalt *= 1.0 - 0.45 * cracks;
+	float speck = step(0.985, vnoise(wpos.xz * 31.0 + 3.0));
+	asphalt += vec3(0.10) * speck * (1.0 - smoothstep(0.1, 0.4, max(fwidth(wpos.x), fwidth(wpos.z))));
 	vec3 col = asphalt;
 	float rough = 0.88;
 	if (!junction) {
@@ -39,7 +47,14 @@ void fragment() {
 		float lane_w = w / lanes;
 		float lc = (floor((v + half_w) / lane_w) + 0.5) * lane_w - half_w;
 		float track = exp(-pow((abs(v - lc) - lane_w * 0.22) / 0.35, 2.0));
-		col *= 1.0 - 0.18 * track * (1.0 - lod);
+		col *= 1.0 - 0.28 * track * (1.0 - lod);
+		// oil / rubber polish in the middle of each lane
+		float lane_mid = exp(-pow((v - lc) / 0.5, 2.0));
+		col *= 1.0 - 0.10 * lane_mid * (1.0 - lod);
+		// wind-blown sand creeping in from both road edges
+		float sand_n = vnoise(vec2(u * 0.35, v * 1.5) + 21.0);
+		float sand = smoothstep(half_w - 1.1 - sand_n * 1.6, half_w, abs(v)) * smoothstep(0.35, 0.8, vnoise(vec2(u * 0.08, 5.0)));
+		col = mix(col, vec3(0.55, 0.46, 0.33) * (0.9 + 0.2 * sand_n), sand * 0.55);
 		vec3 white = vec3(0.82, 0.82, 0.78);
 		float mark = 0.0;
 		// edge lines
@@ -61,12 +76,14 @@ void fragment() {
 		}
 		float wear = 0.55 + 0.45 * h21(floor(wpos.xz * 6.0));
 		mark *= mix(wear, 0.8, lod);
-		col = mix(col, white, mark * 0.9);
+		vec3 paint = mix(vec3(0.86, 0.86, 0.82), white, vnoise(wpos.xz * 3.0));
+		col = mix(col, paint, mark * 0.92);
+		EMISSION = paint * mark * night * 0.10;      // retro-reflective paint catches the headlights at night
 	}
 	// patches / cracks
 	float patch = step(0.93, vnoise(wpos.xz * 0.35 + 7.0));
 	col *= 1.0 - 0.25 * patch * (1.0 - lod);
 	ALBEDO = col;
-	ROUGHNESS = rough;
-	SPECULAR = 0.3;
+	ROUGHNESS = rough - 0.12 * cracks * 0.0;
+	SPECULAR = 0.35;
 }

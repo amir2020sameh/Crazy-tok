@@ -87,6 +87,7 @@ func generate(seed_value: int = 7) -> void:
 				await get_tree().process_frame
 	_make_avenue_medians()
 	_make_roundabout()
+	_make_highway_edges()
 	_make_hills()
 	progress.emit(1.0)
 
@@ -662,6 +663,67 @@ func _make_avenue_medians() -> void:
 			var mi := MeshInstance3D.new()
 			mi.mesh = mesh
 			add_child(mi)
+
+
+## The four avenue stubs leave the city as proper desert highways: steel guardrails with posts, street lamps,
+## date palms on both verges and reflector posts - so the roads look like real roads and not like painted strips.
+func _make_highway_edges() -> void:
+	var ext := city_half
+	var stub := GameConfig.ROAD_STUB
+	var hw := 8.0                                 # avenue half width
+	var mb_pr := MeshBuilder.new()
+	var mb_lh := MeshBuilder.new()
+	var steel := lin(Color("aeb4ba"))
+	var post := lin(Color("6b7075"))
+	var white := lin(Color("e8e8e0"))
+	var body := StaticBody3D.new()
+	body.name = "HighwayRails"
+	body.set_meta("grip", 0.8)
+	add_child(body)
+	for dir_i in 4:
+		var d := [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)][dir_i] as Vector3
+		var side := Vector3(-d.z, 0, d.x)
+		var start := ext + 2.0
+		for sg in [-1.0, 1.0]:
+			var off: float = sg * (hw + 1.1)
+			# continuous W-beam rail (two stacked ribs) + collider
+			var a: Vector3 = d * start + side * off
+			var b: Vector3 = d * (ext + stub) + side * off
+			var mn := Vector3(minf(a.x, b.x) - 0.06, 0.5, minf(a.z, b.z) - 0.06)
+			var mx := Vector3(maxf(a.x, b.x) + 0.06, 0.88, maxf(a.z, b.z) + 0.06)
+			mb_pr.box(mn, mx, steel)
+			mb_pr.box(mn + Vector3(0, 0.12, 0), mx - Vector3(0, 0.12, 0), steel * 0.85)
+			_static_box(body, (mn + mx) * 0.5, mx - mn + Vector3(0, 0.3, 0))
+			var t := start
+			while t < ext + stub - 2.0:
+				var pp: Vector3 = d * t + side * (off + sg * 0.12)
+				mb_pr.cylinder(pp, 0.06, 0.06, 0.95, 5, post)
+				if int(t) % 20 == 0:
+					mb_pr.box(pp + Vector3(-0.08, 0.55, -0.08), pp + Vector3(0.08, 0.7, 0.08), white)     # reflector
+				t += 4.0
+			# date palms on the verge, alternating spacing so it does not look stamped
+			t = start + 6.0 + (4.0 if sg > 0 else 0.0)
+			while t < ext + stub - 6.0:
+				var pp2: Vector3 = d * t + side * (off + sg * rng.randf_range(2.2, 4.0))
+				var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.9, 1.25)), Vector3(pp2.x, 0.0, pp2.z))
+				mb_pr.append_transformed(_tpl_palm, xf)
+				t += 17.0 + rng.randf() * 7.0
+			# street lamps (arm over the carriageway)
+			t = start + 10.0 + (22.0 if sg > 0 else 0.0)
+			while t < ext + stub - 10.0:
+				var lp: Vector3 = d * t + side * (off + sg * 0.9)
+				var arm: Vector3 = -side * sg
+				var lxf := Transform3D(Basis(Vector3.UP, atan2(-arm.z, arm.x)), Vector3(lp.x, 0.0, lp.z))
+				mb_pr.append_transformed(_tpl_lamp_pole, lxf)
+				mb_lh.append_transformed(_tpl_lamp_head, lxf)
+				t += 44.0
+	var mesh := ArrayMesh.new()
+	mb_pr.append_to(mesh, mat_prop)
+	mb_lh.append_to(mesh, mat_lamp)
+	var mi := MeshInstance3D.new()
+	mi.name = "HighwayEdges"
+	mi.mesh = mesh
+	add_child(mi)
 
 
 func _make_roundabout() -> void:

@@ -75,6 +75,21 @@ var skid: float = 0.0            # 0..1 how much the tyres are sliding
 var grounded_wheels: int = 0
 var throttle_eff: float = 0.0
 var rpm_norm: float = 0.0
+
+# ---- gearbox: 5 forward gears + reverse.  Every gear has its own top speed (a fraction of the vehicle's top speed)
+# and its own pulling power: 1st is short and strong, 5th is long and weak.  Below the gear's "comfortable" speed the
+# engine lugs (very little torque), above its top speed the limiter cuts the power and the engine brakes.
+const GEAR_COUNT := 5
+const GEAR_SPEED := [0.0, 0.22, 0.40, 0.60, 0.80, 1.0]      # [gear] -> fraction of top_speed reachable in that gear
+const GEAR_TORQUE := [0.0, 2.1, 1.4, 1.0, 0.78, 0.62]       # [gear] -> pulling power multiplier
+const SHIFT_TIME_MANUAL := 0.18
+const SHIFT_TIME_AUTO := 0.26
+signal gear_changed(gear: int)
+var gear: int = 1                # 1..5 forward, -1 reverse (read by HUD / audio)
+var auto_gear: bool = false
+var shift_cut: float = 0.0       # > 0 while the clutch is "in" after a shift: no drive torque
+var over_rev: bool = false       # manual mode: the engine is at the limiter, time to shift up (HUD hint)
+var _gear_prev: int = 1
 var flipped_time: float = 0.0
 
 var _steer_cur: float = 0.0
@@ -94,6 +109,8 @@ func setup(model_def: Dictionary, driver_def: Dictionary, tint: Color) -> void:
 
 	mass_kg = model["mass"]
 	mass = mass_kg
+	auto_gear = controls.auto_gear
+	gear = 1
 	can_sleep = false
 	continuous_cd = true
 	# Godot adds the project's default damping (0.1) on top of the body's own unless we replace it.
@@ -196,6 +213,54 @@ func setup(model_def: Dictionary, driver_def: Dictionary, tint: Color) -> void:
 
 
 # ------------------------------------------------------------------------------------------------------
+## Manual:  +1 = shift up, -1 = shift down (clamped to 1..5).  Called by the touch buttons / keyboard.
+func shift(dir: int) -> void:
+	if controls.reverse:
+		return
+	auto_gear = false
+	controls.auto_gear = false
+	_set_gear(clampi(gear + dir, 1, GEAR_COUNT), SHIFT_TIME_MANUAL)
+
+
+func _set_gear(g: int, cut: float) -> void:
+	if g == gear:
+		return
+	gear = g
+	shift_cut = cut
+	gear_changed.emit(gear)
+
+
+func _update_gearbox(dt: float, fwd_speed: float, thr: float) -> void:
+	shift_cut = maxf(shift_cut - dt, 0.0)
+	if controls.shift_up:
+		controls.shift_up = false
+		shift(1)
+	if controls.shift_down:
+		controls.shift_down = false
+		shift(-1)
+	if controls.auto_gear != auto_gear and not controls.reverse:
+		auto_gear = controls.auto_gear
+	if controls.reverse:
+		if gear != -1:
+			_gear_prev = maxi(gear, 1)
+			gear = -1
+			gear_changed.emit(gear)
+		return
+	if gear < 0:
+		_set_gear(1, 0.0)
+	if not auto_gear:
+		return
+	# automatic: shift up near the gear's limit, down when the speed falls well below the lower gear's limit
+	var v := maxf(fwd_speed, 0.0)
+	var vmax: float = top_speed * float(GEAR_SPEED[gear])
+	if shift_cut > 0.0:
+		return
+	if gear < GEAR_COUNT and v > vmax * (0.90 if thr > 0.3 else 0.97):
+		_set_gear(gear + 1, SHIFT_TIME_AUTO)
+	elif gear > 1 and v < top_speed * float(GEAR_SPEED[gear - 1]) * (0.62 if thr > 0.3 else 0.5):
+		_set_gear(gear - 1, SHIFT_TIME_AUTO * 0.5)
+
+
 func request_reset() -> void:
 	_reset_request = true
 
@@ -280,17 +345,32 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_steer_cur = move_toward(_steer_cur, steer_target, dt * deg_to_rad(240.0))
 	steer_angle = _steer_cur
 
-	# ---- longitudinal request (vehicle level)
+	# ---- gearbox + longitudinal request (vehicle level)
+	_update_gearbox(dt, forward_speed, thr_target)
 	var engine_force_total := 0.0
-	if controls.reverse:
+	var gear_vmax: float = top_speed * float(GEAR_SPEED[clampi(absi(gear), 1, GEAR_COUNT)])
+	if gear < 0:
 		if forward_speed < 2.0 and throttle_eff > 0.0:
 			var rr := clampf(1.0 - maxf(-forward_speed, 0.0) / reverse_top, 0.0, 1.0)
 			engine_force_total = -throttle_eff * mass_kg * engine_accel * 0.55 * rr
+		gear_vmax = reverse_top
 	else:
-		if throttle_eff > 0.0:
-			var ratio := clampf(maxf(forward_speed, 0.0) / (top_speed * 1.04), 0.0, 1.0)
-			engine_force_total = throttle_eff * mass_kg * engine_accel * (1.0 - ratio * ratio)
-	rpm_norm = clampf(lerpf(rpm_norm, clampf(abs_fwd / maxf(top_speed, 1.0), 0.0, 1.0) * 0.8 + throttle_eff * 0.25, minf(1.0, dt * 6.0)), 0.0, 1.0)
+		var v_pos := maxf(forward_speed, 0.0)
+		var ratio := clampf(v_pos / (gear_vmax * 1.02), 0.0, 1.0)
+		# lugging: pulling away in a tall gear gives almost no torque
+		var lug := clampf(v_pos / (gear_vmax * 0.2), 0.22, 1.0)
+		if throttle_eff > 0.0 and shift_cut <= 0.0:
+			engine_force_total = throttle_eff * mass_kg * engine_accel * float(GEAR_TORQUE[gear]) * lug * (1.0 - pow(ratio, 2.4))
+		# above the gear's top speed (downshift at speed): the limiter cuts the power and the engine brakes
+		if v_pos > gear_vmax * 1.02:
+			engine_force_total = -minf((v_pos - gear_vmax) * 0.9, 4.5) * mass_kg
+	over_rev = (not auto_gear) and gear > 0 and gear < GEAR_COUNT and maxf(forward_speed, 0.0) > gear_vmax * 0.93 and throttle_eff > 0.2
+	# rpm: idle .18 -> redline 1.0 inside the current gear
+	var rpm_target := 0.18 + 0.82 * clampf(absf(forward_speed) / maxf(gear_vmax, 0.5), 0.0, 1.0)
+	if shift_cut > 0.0:
+		rpm_target = maxf(0.18, rpm_target - 0.22)
+	rpm_target = clampf(rpm_target + throttle_eff * 0.10 * (1.0 - rpm_target), 0.0, 1.0)
+	rpm_norm = lerpf(rpm_norm, rpm_target, minf(1.0, dt * 8.0))
 
 	grounded_wheels = 0
 	var max_skid := 0.0

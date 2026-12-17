@@ -12,6 +12,8 @@ signal camera_drag(delta: Vector2)
 signal reset_pressed
 signal radio_pressed
 signal menu_pressed
+signal shift_pressed(dir: int)   # gearbox: +1 shift up, -1 shift down
+signal gear_mode_toggled
 signal debug_action(name: String)   # on-screen preview buttons: vehicle / color / night / driver
 
 const WHEEL_R := 118.0
@@ -19,6 +21,9 @@ const WHEEL_MAX := deg_to_rad(126.0)
 
 var wheel_angle := 0.0
 var reverse_on := false
+var auto_on := false               # automatic gearbox (false = the driver picks 1st, 2nd, 3rd ...)
+var gear_text := "1"               # shown between the shift buttons (set by main from the vehicle)
+var shift_hint := false            # blinks the up-arrow when the engine is at the limiter
 var _touches := {}                 # finger index -> zone name
 var _wheel_prev_angle := 0.0
 var _pressed := {"gas": false, "brake": false, "horn": false}
@@ -47,6 +52,15 @@ func _horn_center() -> Vector2:
 func _rev_center() -> Vector2:
 	return Vector2(size.x - 450.0, size.y - 110.0)
 
+func _shift_up_center() -> Vector2:
+	return Vector2(400.0, size.y - 262.0)
+
+func _shift_dn_center() -> Vector2:
+	return Vector2(400.0, size.y - 78.0)
+
+func _mode_center() -> Vector2:
+	return Vector2(400.0, size.y - 170.0)
+
 func _reset_center() -> Vector2:
 	return Vector2(size.x - 52.0, 52.0)
 
@@ -72,6 +86,12 @@ func _zone_at(p: Vector2) -> String:
 		return "horn"
 	if p.distance_to(_rev_center()) < 56.0:
 		return "reverse"
+	if p.distance_to(_shift_up_center()) < 46.0:
+		return "shift_up"
+	if p.distance_to(_shift_dn_center()) < 46.0:
+		return "shift_dn"
+	if p.distance_to(_mode_center()) < 40.0:
+		return "mode"
 	if p.distance_to(_reset_center()) < 42.0:
 		return "reset"
 	if p.distance_to(_radio_center()) < 40.0:
@@ -105,6 +125,12 @@ func _input(event: InputEvent) -> void:
 					_wheel_prev_angle = (e.position - _wheel_center()).angle()
 				"reverse":
 					reverse_on = not reverse_on
+				"shift_up":
+					shift_pressed.emit(1)
+				"shift_dn":
+					shift_pressed.emit(-1)
+				"mode":
+					gear_mode_toggled.emit()
 				"reset":
 					reset_pressed.emit()
 				"radio":
@@ -157,6 +183,7 @@ func apply_to(di: DriveInput) -> void:
 	di.brake = 1.0 if _pressed["brake"] else 0.0
 	di.horn = _pressed["horn"]
 	di.reverse = reverse_on
+	di.auto_gear = auto_on
 
 
 # ---- drawing ----------------------------------------------------------------------------------------------
@@ -198,6 +225,12 @@ func _draw() -> void:
 	_pedal(_brake_rect(), "BRAKE", _pressed["brake"], Color(0.75, 0.15, 0.15))
 	_round_button(_horn_center(), 44.0, "HORN", _pressed["horn"], Color(0.9, 0.65, 0.1))
 	_round_button(_rev_center(), 44.0, "R", reverse_on, Color(0.2, 0.45, 0.85))
+	# gearbox: shift up / gear / shift down + AUTO | MANUAL switch
+	var hint_on := shift_hint and int(Time.get_ticks_msec() / 220) % 2 == 0
+	_round_button(_shift_up_center(), 40.0, "+", hint_on, Color(0.95, 0.55, 0.1) if hint_on else Color(0.25, 0.3, 0.4))
+	_round_button(_shift_dn_center(), 40.0, "−", false, Color(0.25, 0.3, 0.4))
+	var gc := _shift_up_center().lerp(_shift_dn_center(), 0.5) + Vector2(0, -92.0)
+	_round_button(_mode_center() + Vector2(0, 0), 36.0, "AUTO" if auto_on else "MAN", auto_on, Color(0.2, 0.55, 0.45))
 	_round_button(_reset_center(), 30.0, "↺", false, Color(0.3, 0.3, 0.35))
 	_round_button(_radio_center(), 30.0, "♪", false, Color(0.55, 0.3, 0.6))
 	_round_button(_menu_center(), 30.0, "☰", false, Color(0.2, 0.2, 0.25))

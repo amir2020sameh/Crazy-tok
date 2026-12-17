@@ -48,6 +48,9 @@ func _ready() -> void:
 	touch.reset_pressed.connect(func(): if vehicle: vehicle.request_reset())
 	touch.debug_action.connect(_on_debug_action)
 	touch.menu_pressed.connect(_open_pause_menu)
+	touch.shift_pressed.connect(_on_shift)
+	touch.gear_mode_toggled.connect(_toggle_gear_mode)
+	touch.auto_on = bool(SaveData.setting("auto_gear"))
 	city.progress.connect(func(f: float): _bar.value = f * 100.0)
 	radio = RadioPlayer.new()
 	radio.name = "Radio"
@@ -253,6 +256,33 @@ func _respawn_in_place() -> void:
 	_spawn_vehicle(xf)
 
 
+## Gearbox buttons / keys.  +1 = up, -1 = down.  From reverse, "up" goes back to 1st; "down" in 1st at a standstill selects reverse.
+func _on_shift(dir: int) -> void:
+	if vehicle == null or not ready_to_drive:
+		return
+	if touch.reverse_on:
+		if dir > 0:
+			touch.reverse_on = false
+		return
+	if dir < 0 and vehicle.gear == 1 and vehicle.speed_kmh < 4.0 and not touch.auto_on:
+		touch.reverse_on = true
+		return
+	if touch.auto_on:
+		touch.auto_on = false                    # touching the gear lever in AUTO takes over manually
+		SaveData.data["settings"]["auto_gear"] = false
+	if dir > 0:
+		vehicle.controls.shift_up = true
+	else:
+		vehicle.controls.shift_down = true
+
+
+func _toggle_gear_mode() -> void:
+	touch.auto_on = not touch.auto_on
+	SaveData.data["settings"]["auto_gear"] = touch.auto_on
+	if hud:
+		hud.toast("Automatic gearbox" if touch.auto_on else "Manual gearbox  |  اختار الغيار بنفسك", Color(0.7, 0.95, 1.0))
+
+
 func _on_night_changed(n: float) -> void:
 	var was := night_on
 	if n > 0.5:
@@ -349,6 +379,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key == KEY_M and radio:
 		radio.next_station()
+	if key == KEY_E or key == KEY_SHIFT:
+		_on_shift(1)
+	elif key == KEY_Q or key == KEY_CTRL:
+		_on_shift(-1)
+	elif key == KEY_T:
+		_toggle_gear_mode()
 	if not GameConfig.DEBUG_KEYS:
 		return
 	match key:
@@ -378,6 +414,12 @@ func _physics_process(delta: float) -> void:
 		di.horn = true
 	di.reverse = touch.reverse_on
 	hud.reverse_on = touch.reverse_on
+	di.auto_gear = touch.auto_on
+	hud.auto_gear = vehicle.auto_gear
+	hud.gear_label = str(maxi(vehicle.gear, 1))
+	hud.rpm = vehicle.rpm_norm
+	hud.over_rev = vehicle.over_rev
+	touch.shift_hint = vehicle.over_rev
 
 
 func _setup_input_map() -> void:

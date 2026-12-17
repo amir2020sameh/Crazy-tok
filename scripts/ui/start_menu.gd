@@ -737,6 +737,7 @@ func _page_settings() -> void:
 	_cycle_row("Start time", "وقت البداية", ["Morning | صباح", "Noon | ظهر", "Evening | مغرب", "Night | ليل"], int(SaveData.setting("start_time")), func(i: int): _apply("start_time", i))
 	_toggle_row("Day / night cycle", "تغيّر الليل والنهار", bool(SaveData.setting("day_cycle")), func(v: bool): _apply("day_cycle", v))
 	_head("Controls", "التحكم")
+	_toggle_row("Automatic gearbox (off = you pick the gear)", "فتيس أوتوماتيك (مقفول = انت بتختار الغيار)", bool(SaveData.setting("auto_gear")), func(v: bool): _apply("auto_gear", v))
 	_cycle_row("Camera distance", "بُعد الكاميرا", ["Close | قريبة", "Normal | عادية", "Far | بعيدة"], int(SaveData.setting("cam_dist")), func(i: int): _apply("cam_dist", i))
 	_slider_row("Camera sensitivity", "حساسية الكاميرا", float(SaveData.setting("cam_sens")), 0.3, 2.0, func(v: float): _apply("cam_sens", v))
 	_slider_row("Steering sensitivity", "حساسية الدركسيون", float(SaveData.setting("steer_sens")), 0.5, 1.6, func(v: float): _apply("steer_sens", v))

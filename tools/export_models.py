@@ -24,8 +24,9 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'legacy_models'))
 import kit3d as K
-import models, models2
+import models, models2, models3
 models.BUILDERS.update(models2.BUILDERS)
+models.BUILDERS.update(models3.BUILDERS)
 
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, 'assets', 'models')
@@ -37,7 +38,7 @@ CAT = {K.BODY: 'body', K.SKIN: 'skin', K.SHIRT: 'shirt', K.HAT: 'hat', K.GLASS: 
 # metallic, roughness
 PBR = {'body': (0.25, 0.36), 'skin': (0, 0.8), 'shirt': (0, 0.9), 'hat': (0, 0.9), 'glass': (0, 0.06),
        'plastic': (0, 0.5), 'rubber': (0, 0.92), 'chrome': (1.0, 0.14), 'light': (0, 0.3), 'fabric': (0, 0.95),
-       'metal': (0.8, 0.38), 'paint': (0.1, 0.42), 'matte': (0, 1.0)}
+       'metal': (0.45, 0.30), 'paint': (0.1, 0.42), 'matte': (0, 1.0)}
 TINT_DEFAULT = {'body': (1.0, 0.76, 0.03), 'skin': (0.78, 0.53, 0.26), 'shirt': (0.33, 0.43, 0.48), 'hat': (1, 1, 1)}
 
 
