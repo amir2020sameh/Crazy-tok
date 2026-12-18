@@ -205,3 +205,21 @@ turns visually, the fork/handlebar mesh is part of the body).
   Siwa (SW, from Aswan: mud-brick Shali fortress + oasis lake), Marsa Matrouh (NW, from Alexandria: beach + parasols).
 - Abu Simbel moved behind the Aswan turn-around plaza. Code: scripts/world/landmarks.gd (_city_grid, _branch).
 - Test: tests/shot_towns.gd
+
+## Update v11 - crowds, traffic and passengers in every city
+- Traffic: the lane graph (scripts/world/road_network.gd) is now built from every registered road centre line
+  (CityGenerator.road_segs), so cars drive in the main city, on the highways, in the 8 satellite / corner cities and on the branch
+  highways. Junctions with 4 roads get traffic lights, plazas are dead ends where cars U-turn.
+  GameConfig.TRAFFIC_COUNT 16 -> 30, PED_COUNT 70 -> 120 (settings tiers 10/30/52 and 40/120/200).
+- Pedestrians walk on the sidewalks of all cities (blocks per district, bigger loops for the 86 m satellite blocks).
+- Passengers: every city has pickup spots (CityGenerator.districts). 45 % of the trips go to ANOTHER city (distance based fare x1.35,
+  more time), the rest stay in the same city. The HUD shows "To <city>".
+- Small gas station on every turn-around plaza (8 extra stations) so long trips can refuel.
+- Tests: tests/world_test.gd (traffic / peds / trips in every city), tests/traffic_test.gd fixed (calls _on_play).
+
+
+## Menu makeover (v12)
+Night-time Egyptian showroom (stars, moon, pyramids + palms on the horizon, swaying stage beams, golden sparkles, glowing turntable,
+the car "breathes" on its suspension, a flash ring when you swap vehicles), glass panels with gradient buttons, sheen + pulse on PLAY,
+hover / press pop on every button, staggered intro. Files: `scripts/ui/start_menu.gd`, `scripts/ui/showroom.gd`,
+`shaders/menu_overlay.gdshader`, `shaders/shine.gdshader`, `shaders/beam.gdshader`.

@@ -24,6 +24,13 @@ var line_w: Array[float] = []
 var spawn_point := Vector3.ZERO
 var spawn_yaw := 0.0
 var city_half := 0.0
+## Everything the traffic / pedestrian / passenger systems need to know about every paved district (main city + satellite cities):
+##   road_segs : {"h": runs along X?, "c": fixed coordinate, "a": from, "b": to}  (centre line of every driveable road)
+##   districts : {"name", "ar", "blocks": Array[Vector3] block centres, "half": platform half size}
+##   extra_stations : gas stations outside the main city (same dictionary format as GasStation.build)
+var road_segs: Array = []
+var districts: Array = []
+var extra_stations: Array = []
 
 var mat_facade: ShaderMaterial
 var mat_road: ShaderMaterial
@@ -68,6 +75,7 @@ func generate(seed_value: int = 7) -> void:
 	_make_materials()
 	_make_prop_templates()
 	_compute_lines()
+	_register_main_roads()
 	_props_body = StaticBody3D.new()
 	_props_body.name = "PropColliders"
 	_props_body.collision_layer = 1
@@ -139,6 +147,25 @@ func _compute_lines() -> void:
 	# start: right-hand lane of the east avenue, east of the roundabout, heading east - a long clear straight
 	spawn_point = Vector3(line_w[g] * 0.5 + 42.0, 0.4, line_w[g] * 0.25)
 	spawn_yaw = -PI * 0.5
+
+
+func _register_main_roads() -> void:
+	var n := line_c.size()
+	var g := GameConfig.GRID_HALF
+	var far := city_half + GameConfig.HIGHWAY_LEN + 8.0          # dead end inside the turn-around plaza
+	for i in n:
+		var a := line_c[0]
+		var b := line_c[n - 1]
+		if i == g:
+			a = -far
+			b = far
+		road_segs.append({"h": true, "c": line_c[i], "a": a, "b": b})
+		road_segs.append({"h": false, "c": line_c[i], "a": a, "b": b})
+	var blocks: Array[Vector3] = []
+	for bj in n - 1:
+		for bi in n - 1:
+			blocks.append(Vector3((line_c[bi] + line_c[bi + 1]) * 0.5, 0.0, (line_c[bj] + line_c[bj + 1]) * 0.5))
+	districts.append({"name": "Cairo", "ar": "القاهرة", "blocks": blocks, "half": PLAT_HALF})
 
 
 func _static_box(parent: Node, center: Vector3, size: Vector3) -> void:

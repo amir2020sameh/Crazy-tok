@@ -111,8 +111,8 @@ func setup(manager: TrafficManager, def: Dictionary, tint: Color, driver: Dictio
 
 ## Put the vehicle on the lane that leads INTO junction `nd` (travelling in direction `d`), `dist` metres before it.
 func place_on_edge(nd: Vector2i, d: int, dist_from_start: float) -> bool:
-	var prev: Vector2i = nd - (RoadNetwork.DI[d] as Vector2i)
-	if not net.in_grid(prev):
+	var prev: Vector2i = net.neighbor(nd, (d + 2) % 4)
+	if prev.x < 0 or not net.edge_ok(prev, d):
 		return false
 	var from_pt := net.exit_point(prev, d)
 	_plan(from_pt, nd, d)
@@ -220,7 +220,7 @@ func _physics_process(dt: float) -> void:
 	speed = move_toward(speed, maxf(desired, 0.0), rate * dt)
 	s += speed * dt
 	if s >= total:
-		var nxt := node + (RoadNetwork.DI[exit_dir] as Vector2i)
+		var nxt := net.neighbor(node, exit_dir)
 		var last := path[path.size() - 1]
 		var carry := s - total
 		_plan(last, nxt, exit_dir)

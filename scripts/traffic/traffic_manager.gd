@@ -58,7 +58,7 @@ func setup(city_node: CityGenerator, camera: Camera3D, getter: Callable) -> void
 	for f in FLEET:
 		_fleet_total += f["w"]
 	net = RoadNetwork.new()
-	net.setup(city.line_c, city.line_w)
+	net.setup(city.road_segs)
 	_horn_streams = {"bus": _load_snd("horn_bus", false), "car": _load_snd("horn_car", false), "moto": _load_snd("horn", false), "tuk": _load_snd("horn", false)}
 	for i in 3:
 		var p := _make_3d(null, -3.0, 70.0, 12.0)
@@ -149,15 +149,25 @@ func _in_view(p: Vector3) -> bool:
 ## the player); otherwise it must be out of sight and at a sensible distance so nobody sees it pop up.
 func _spawn(a: TrafficAgent, initial: bool) -> bool:
 	var pp := _player_pos()
+	var hi := 210.0 if initial else 165.0
+	var cand: Array = []
+	for e in net.edges:                                # edges that pass within range of the player
+		var f: Vector3 = e[3]
+		var t: Vector3 = e[4]
+		var qx := clampf(pp.x, minf(f.x, t.x), maxf(f.x, t.x))
+		var qz := clampf(pp.z, minf(f.z, t.z), maxf(f.z, t.z))
+		if Vector2(qx - pp.x, qz - pp.z).length() < hi:
+			cand.append(e)
+	if cand.is_empty():
+		return false
 	for attempt in 40:
-		var nd := Vector2i(randi_range(0, net.n - 1), randi_range(0, net.n - 1))
-		var d := randi() % 4
-		var prev := nd - (RoadNetwork.DI[d] as Vector2i)
-		if not net.in_grid(prev):
-			continue
-		var from_pt := net.exit_point(prev, d)
-		var edge_len := from_pt.distance_to(net.entry_point(nd, d))
-		var sd := randf_range(2.0, maxf(edge_len - 14.0, 3.0))
+		var e: Array = cand[randi() % cand.size()]
+		var nd: Vector2i = e[1]
+		var d: int = e[2]
+		var from_pt: Vector3 = e[3]
+		var edge_len := from_pt.distance_to(e[4])
+		var along := Vector2(pp.x - from_pt.x, pp.z - from_pt.z).dot(Vector2((RoadNetwork.DIRS[d] as Vector3).x, (RoadNetwork.DIRS[d] as Vector3).z))
+		var sd := clampf(along + randf_range(-hi, hi), 2.0, maxf(edge_len - 14.0, 3.0))
 		var p := from_pt + (RoadNetwork.DIRS[d] as Vector3) * sd
 		var dist := Vector2(p.x - pp.x, p.z - pp.z).length()
 		if initial:

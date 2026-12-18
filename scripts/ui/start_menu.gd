@@ -12,6 +12,9 @@ const TABS := [
 	["fuel", "Fuel", "البنزين"], ["music", "Music", "الموسيقى"], ["settings", "Settings", "الإعدادات"],
 ]
 const YELLOW := Color("#FFC107")
+const ORANGE := Color("#FF8F00")
+const NAVY_TOP := Color(0.17, 0.20, 0.33, 0.88)
+const NAVY_BOT := Color(0.07, 0.09, 0.17, 0.88)
 const PANEL_W := 470.0
 
 var radio: RadioPlayer
@@ -35,6 +38,10 @@ var _msg_lbl: Label
 var _file_dialog: FileDialog
 var _scroll: ScrollContainer
 var _built_tab := ""
+var _holder: Control
+var _play_pulse: Tween
+var _tex_cache := {}
+var _hint: Label
 
 
 # =====================================================================================================================
@@ -55,9 +62,12 @@ func _ready() -> void:
 	add_child(_show)
 	# --- darkening gradient behind the side panel so text stays readable
 	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.0)
+	shade.color = Color.WHITE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shade_mat := ShaderMaterial.new()
+	shade_mat.shader = load("res://shaders/menu_overlay.gdshader")
+	shade.material = shade_mat
 	add_child(shade)
 	_build_top_bar()
 	_build_side_panel()
@@ -67,6 +77,7 @@ func _ready() -> void:
 		radio.station_changed.connect(func(_i, _t): if _tab == "music": _refresh_music())
 	_select_tab("vehicle")
 	_refresh_vehicle_view()
+	_intro()
 
 
 func open(as_pause: bool) -> void:
@@ -76,6 +87,7 @@ func open(as_pause: bool) -> void:
 	_refresh_money()
 	_refresh_vehicle_view()
 	_select_tab(_tab)
+	_intro()
 
 
 # ---- theme ------------------------------------------------------------------------------------------------------
@@ -89,19 +101,66 @@ func _make_theme() -> Theme:
 	t.default_font_size = 22
 	t.set_font("font", "Button", bold)
 	t.set_font_size("font_size", "Button", 21)
-	t.set_color("font_color", "Button", Color(0.95, 0.95, 0.95))
+	t.set_color("font_color", "Button", Color(0.95, 0.96, 1.0))
 	t.set_color("font_hover_color", "Button", Color.WHITE)
-	t.set_color("font_pressed_color", "Button", Color(0.1, 0.08, 0.0))
-	t.set_color("font_disabled_color", "Button", Color(0.55, 0.55, 0.55))
-	t.set_stylebox("normal", "Button", _box(Color(0.12, 0.13, 0.16, 0.82), Color(1, 1, 1, 0.18), 12))
-	t.set_stylebox("hover", "Button", _box(Color(0.2, 0.22, 0.27, 0.9), Color(1, 1, 1, 0.35), 12))
-	t.set_stylebox("pressed", "Button", _box(YELLOW, Color(1, 1, 1, 0.6), 12))
-	t.set_stylebox("disabled", "Button", _box(Color(0.1, 0.1, 0.12, 0.6), Color(1, 1, 1, 0.08), 12))
+	t.set_color("font_pressed_color", "Button", Color(0.16, 0.09, 0.0))
+	t.set_color("font_hover_pressed_color", "Button", Color(0.16, 0.09, 0.0))
+	t.set_color("font_disabled_color", "Button", Color(0.55, 0.55, 0.6))
+	t.set_stylebox("normal", "Button", _grad_box(NAVY_TOP, NAVY_BOT, 14, Color(1, 1, 1, 0.16), 2.0))
+	t.set_stylebox("hover", "Button", _grad_box(Color(0.24, 0.28, 0.44, 0.94), Color(0.11, 0.14, 0.26, 0.94), 14, Color(1.0, 0.8, 0.3, 0.7), 2.0))
+	t.set_stylebox("pressed", "Button", _grad_box(Color("#FFD54F"), Color("#FF9800"), 14, Color(1, 1, 1, 0.75), 2.0))
+	t.set_stylebox("hover_pressed", "Button", _grad_box(Color("#FFE082"), Color("#FFA726"), 14, Color(1, 1, 1, 0.85), 2.0))
+	t.set_stylebox("disabled", "Button", _grad_box(Color(0.1, 0.1, 0.14, 0.6), Color(0.06, 0.06, 0.09, 0.6), 14, Color(1, 1, 1, 0.08), 2.0))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_stylebox("panel", "PanelContainer", _box(Color(0.05, 0.06, 0.08, 0.78), Color(1, 1, 1, 0.14), 18))
-	t.set_stylebox("fill", "ProgressBar", _box(YELLOW, Color(0, 0, 0, 0), 6))
-	t.set_stylebox("background", "ProgressBar", _box(Color(1, 1, 1, 0.12), Color(0, 0, 0, 0), 6))
+	# glass panel with a thin golden edge and a soft shadow
+	var gp := StyleBoxFlat.new()
+	gp.bg_color = Color(0.03, 0.04, 0.09, 0.72)
+	gp.border_color = Color(1.0, 0.78, 0.25, 0.5)
+	gp.set_border_width_all(2)
+	gp.set_corner_radius_all(22)
+	gp.shadow_color = Color(0, 0, 0, 0.55)
+	gp.shadow_size = 22
+	gp.shadow_offset = Vector2(0, 6)
+	gp.content_margin_left = 16
+	gp.content_margin_right = 10
+	gp.content_margin_top = 12
+	gp.content_margin_bottom = 12
+	t.set_stylebox("panel", "PanelContainer", gp)
+	t.set_stylebox("fill", "ProgressBar", _grad_box(Color("#FFE082"), Color("#FF9800"), 7, Color(0, 0, 0, 0), 0.0))
+	t.set_stylebox("background", "ProgressBar", _grad_box(Color(1, 1, 1, 0.14), Color(1, 1, 1, 0.07), 7, Color(0, 0, 0, 0), 0.0))
 	t.set_font_size("font_size", "ProgressBar", 16)
+	# sliders: slim track, golden fill, round gold knob
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.16)
+	track.set_corner_radius_all(5)
+	track.content_margin_top = 5
+	track.content_margin_bottom = 5
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = YELLOW
+	fill.set_corner_radius_all(5)
+	fill.content_margin_top = 5
+	fill.content_margin_bottom = 5
+	t.set_stylebox("slider", "HSlider", track)
+	t.set_stylebox("grabber_area", "HSlider", fill)
+	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	var knob := _knob_tex(30, Color("#FFD54F"))
+	t.set_icon("grabber", "HSlider", knob)
+	t.set_icon("grabber_highlight", "HSlider", _knob_tex(30, Color("#FFF0B0")))
+	t.set_icon("grabber_disabled", "HSlider", knob)
+	# scroll bar
+	var sb_track := StyleBoxFlat.new()
+	sb_track.bg_color = Color(1, 1, 1, 0.06)
+	sb_track.set_corner_radius_all(8)
+	var sb_grab := StyleBoxFlat.new()
+	sb_grab.bg_color = Color(1.0, 0.78, 0.25, 0.55)
+	sb_grab.set_corner_radius_all(8)
+	var sb_grab_hi := StyleBoxFlat.new()
+	sb_grab_hi.bg_color = Color(1.0, 0.85, 0.4, 0.85)
+	sb_grab_hi.set_corner_radius_all(8)
+	t.set_stylebox("scroll", "VScrollBar", sb_track)
+	t.set_stylebox("grabber", "VScrollBar", sb_grab)
+	t.set_stylebox("grabber_highlight", "VScrollBar", sb_grab_hi)
+	t.set_stylebox("grabber_pressed", "VScrollBar", sb_grab_hi)
 	return t
 
 
@@ -118,6 +177,57 @@ func _box(bg: Color, border: Color, radius: int) -> StyleBoxFlat:
 	return sb
 
 
+## Rounded gradient 9-patch drawn once into a small texture (StyleBoxFlat has no gradients).
+func _grad_box(top: Color, bot: Color, radius: int, border: Color, bw: float) -> StyleBoxTexture:
+	var key := "%s|%s|%d|%s|%.1f" % [top, bot, radius, border, bw]
+	var tex: ImageTexture
+	if _tex_cache.has(key):
+		tex = _tex_cache[key]
+	else:
+		var n := 64
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		var half := Vector2(n, n) * 0.5
+		for y in n:
+			var fill := top.lerp(bot, float(y) / float(n - 1))
+			for x in n:
+				var q := (Vector2(x + 0.5, y + 0.5) - half).abs() - (half - Vector2(radius, radius))
+				var d := Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0) - radius
+				var cover := clampf(0.5 - d, 0.0, 1.0)
+				var inner := clampf(0.5 - (d + bw), 0.0, 1.0) if bw > 0.0 else 1.0
+				var rgb := Color(border.r, border.g, border.b).lerp(Color(fill.r, fill.g, fill.b), inner)
+				var al := cover * lerpf(border.a, fill.a, inner)
+				img.set_pixel(x, y, Color(rgb.r, rgb.g, rgb.b, al))
+		tex = ImageTexture.create_from_image(img)
+		_tex_cache[key] = tex
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	var m := float(radius) + 6.0
+	sb.texture_margin_left = m
+	sb.texture_margin_right = m
+	sb.texture_margin_top = m
+	sb.texture_margin_bottom = m
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	return sb
+
+
+func _knob_tex(size: int, col: Color) -> ImageTexture:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var c := Vector2(size, size) * 0.5
+	for y in size:
+		for x in size:
+			var d := (Vector2(x + 0.5, y + 0.5) - c).length()
+			var r := size * 0.5 - 1.0
+			var a := clampf(r - d + 0.5, 0.0, 1.0)
+			var rim := clampf(d - (r - 3.0), 0.0, 1.0)
+			var k := col.lerp(Color(0.5, 0.3, 0.0), rim * 0.55)
+			k = k.lerp(Color.WHITE, clampf(1.0 - d / (r * 0.9), 0.0, 1.0) * 0.25)
+			img.set_pixel(x, y, Color(k.r, k.g, k.b, a))
+	return ImageTexture.create_from_image(img)
+
+
 # ---- frame ------------------------------------------------------------------------------------------------------
 func _build_top_bar() -> void:
 	var bar := PanelContainer.new()
@@ -125,22 +235,66 @@ func _build_top_bar() -> void:
 	bar.offset_left = 16
 	bar.offset_right = -16
 	bar.offset_top = 12
-	bar.offset_bottom = 84
+	bar.offset_bottom = 88
+	bar.name = "TopBar"
 	add_child(bar)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 20)
 	bar.add_child(row)
-	var title := Label.new()
-	title.text = "CRAZY TUK-TUK 3D   |   توكتوك مجنون"
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", YELLOW)
+	# logo: a little yellow tuk-tuk badge + two-tone title
+	var badge := PanelContainer.new()
+	var bs := _box(YELLOW, Color(1, 1, 1, 0.9), 16)
+	bs.content_margin_left = 10
+	bs.content_margin_right = 10
+	bs.content_margin_top = 2
+	bs.content_margin_bottom = 2
+	badge.add_theme_stylebox_override("panel", bs)
+	var bl := Label.new()
+	bl.text = "3D"
+	bl.add_theme_font_size_override("font_size", 28)
+	bl.add_theme_color_override("font_color", Color(0.16, 0.09, 0.0))
+	badge.add_child(bl)
+	row.add_child(badge)
+	var title := RichTextLabel.new()
+	title.bbcode_enabled = true
+	title.fit_content = true
+	title.scroll_active = false
+	title.text = "[font_size=34][color=#FFFFFF]CRAZY [/color][color=#FFC107]TUK-TUK[/color][/font_size]   [font_size=26][color=#FFB74D]توكتوك مجنون[/color][/font_size]"
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	title.add_theme_constant_override("outline_size", 6)
+	title.add_theme_font_override("bold_font", load("res://assets/ui/fonts/DejaVuSans-Bold.ttf"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(title)
+	# wallet pill with a gold coin
+	var pill := PanelContainer.new()
+	var ps := _box(Color(0.0, 0.0, 0.0, 0.35), Color(1.0, 0.8, 0.3, 0.6), 24)
+	ps.content_margin_top = 4
+	ps.content_margin_bottom = 4
+	pill.add_theme_stylebox_override("panel", ps)
+	row.add_child(pill)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 10)
+	pill.add_child(prow)
+	var coin := PanelContainer.new()
+	var cs := _box(Color("#FFC107"), Color("#FFF3C0"), 18)
+	cs.content_margin_left = 7
+	cs.content_margin_right = 7
+	cs.content_margin_top = 0
+	cs.content_margin_bottom = 0
+	coin.add_theme_stylebox_override("panel", cs)
+	var cl := Label.new()
+	cl.text = "E£"
+	cl.add_theme_font_size_override("font_size", 18)
+	cl.add_theme_color_override("font_color", Color(0.3, 0.17, 0.0))
+	coin.add_child(cl)
+	prow.add_child(coin)
 	_money_lbl = Label.new()
 	_money_lbl.add_theme_font_size_override("font_size", 26)
+	_money_lbl.add_theme_color_override("font_color", Color("#FFE082"))
 	_money_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(_money_lbl)
+	prow.add_child(_money_lbl)
 	_refresh_money()
 
 
@@ -151,8 +305,11 @@ func _build_side_panel() -> void:
 	holder.offset_top = 96
 	holder.offset_bottom = -16
 	holder.offset_right = 16 + PANEL_W
-	holder.add_theme_constant_override("separation", 8)
+	holder.add_theme_constant_override("separation", 10)
+	holder.clip_contents = true
+	holder.name = "SidePanel"
 	add_child(holder)
+	_holder = holder
 	# two rows of tabs
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -165,6 +322,7 @@ func _build_side_panel() -> void:
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(0, 62)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
 		b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(_on_tab_pressed.bind(t[0]))
 		grid.add_child(b)
@@ -187,50 +345,143 @@ func _build_side_panel() -> void:
 func _build_bottom() -> void:
 	_play_btn = Button.new()
 	_play_btn.text = "PLAY  ▶\nالعب"
-	_play_btn.add_theme_font_size_override("font_size", 28)
+	_play_btn.add_theme_font_size_override("font_size", 30)
 	_play_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_play_btn.offset_left = -340
-	_play_btn.offset_right = -20
-	_play_btn.offset_top = -108
-	_play_btn.offset_bottom = -20
-	_play_btn.add_theme_stylebox_override("normal", _box(YELLOW, Color.WHITE, 22))
-	_play_btn.add_theme_stylebox_override("hover", _box(YELLOW.lightened(0.15), Color.WHITE, 22))
-	_play_btn.add_theme_stylebox_override("pressed", _box(YELLOW.darkened(0.15), Color.WHITE, 22))
-	_play_btn.add_theme_color_override("font_color", Color(0.12, 0.09, 0.0))
-	_play_btn.add_theme_color_override("font_hover_color", Color(0.12, 0.09, 0.0))
-	_play_btn.add_theme_color_override("font_pressed_color", Color(0.12, 0.09, 0.0))
+	_play_btn.offset_left = -350
+	_play_btn.offset_right = -22
+	_play_btn.offset_top = -114
+	_play_btn.offset_bottom = -22
+	var pn := _grad_box(Color("#FFE082"), Color("#FF9800"), 24, Color(1, 1, 1, 0.9), 3.0)
+	var ph := _grad_box(Color("#FFECB3"), Color("#FFB300"), 24, Color(1, 1, 1, 1.0), 3.0)
+	var pp := _grad_box(Color("#FFB300"), Color("#EF6C00"), 24, Color(1, 1, 1, 0.9), 3.0)
+	_play_btn.add_theme_stylebox_override("normal", pn)
+	_play_btn.add_theme_stylebox_override("hover", ph)
+	_play_btn.add_theme_stylebox_override("pressed", pp)
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		_play_btn.add_theme_color_override(k, Color(0.16, 0.08, 0.0))
+	_play_btn.pivot_offset = Vector2(164, 46)
 	_play_btn.pressed.connect(func():
 		_play_click()
 		SaveData.save()
 		play_pressed.emit())
 	add_child(_play_btn)
+	var shine := ColorRect.new()
+	shine.color = Color.WHITE
+	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shine.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/shine.gdshader")
+	sm.set_shader_parameter("size", Vector2(328, 92))
+	sm.set_shader_parameter("radius", 24.0)
+	shine.material = sm
+	_play_btn.add_child(shine)
 	# vehicle name + prev / next arrows under the turntable
 	var nav := HBoxContainer.new()
 	nav.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	nav.offset_left = PANEL_W + 40
-	nav.offset_right = -360
-	nav.offset_top = -100
+	nav.offset_right = -372
+	nav.offset_top = -108
 	nav.offset_bottom = -24
 	nav.add_theme_constant_override("separation", 12)
 	add_child(nav)
 	var prev := _round_btn("◀", func(): _cycle_vehicle(-1))
 	nav.add_child(prev)
+	var name_box := PanelContainer.new()
+	name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var nb := _box(Color(0.02, 0.03, 0.08, 0.55), Color(1.0, 0.78, 0.25, 0.35), 20)
+	name_box.add_theme_stylebox_override("panel", nb)
+	nav.add_child(name_box)
 	_name_lbl = Label.new()
 	_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_name_lbl.add_theme_font_size_override("font_size", 26)
+	_name_lbl.add_theme_color_override("font_color", Color("#FFE082"))
 	_name_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_name_lbl.add_theme_constant_override("outline_size", 8)
-	nav.add_child(_name_lbl)
+	name_box.add_child(_name_lbl)
 	nav.add_child(_round_btn("▶", func(): _cycle_vehicle(1)))
+	# hint
+	_hint = Label.new()
+	_hint.text = "اسحب لتدوير العربية   |   Drag to rotate"
+	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_hint.anchor_left = 0.5
+	_hint.anchor_right = 0.5
+	_hint.offset_left = 60
+	_hint.offset_right = 520
+	_hint.offset_top = 104
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.add_theme_font_size_override("font_size", 18)
+	_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
+	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	_hint.add_theme_constant_override("outline_size", 5)
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hint)
+
+
+## Slide-in / fade-in when the menu opens; the PLAY button breathes.
+## Hover / press feedback for every button below `root` (scale pop, like a console game menu).
+func _juice(root: Node) -> void:
+	for c in root.get_children():
+		if c is Button and not c.has_meta("juiced"):
+			var b := c as Button
+			b.set_meta("juiced", true)
+			b.resized.connect(func(): b.pivot_offset = b.size * 0.5)
+			b.pivot_offset = b.size * 0.5
+			b.mouse_entered.connect(func():
+				if b != _play_btn:
+					create_tween().tween_property(b, "scale", Vector2(1.03, 1.03), 0.10))
+			b.mouse_exited.connect(func(): create_tween().tween_property(b, "scale", Vector2.ONE, 0.12))
+			b.button_down.connect(func(): create_tween().tween_property(b, "scale", Vector2(0.95, 0.95), 0.06))
+			b.button_up.connect(func(): create_tween().tween_property(b, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+		_juice(c)
+
+
+func _pop_name() -> void:
+	if _name_lbl == null:
+		return
+	_name_lbl.pivot_offset = _name_lbl.size * 0.5
+	_name_lbl.scale = Vector2(0.85, 0.85)
+	_name_lbl.modulate.a = 0.3
+	var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(_name_lbl, "scale", Vector2.ONE, 0.35)
+	t.tween_property(_name_lbl, "modulate:a", 1.0, 0.25)
+
+
+func _intro() -> void:
+	var i := 0
+	for k in _tab_btns:
+		var tb: Button = _tab_btns[k]
+		tb.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_interval(0.08 + i * 0.06)
+		tw.tween_property(tb, "modulate:a", 1.0, 0.3)
+		i += 1
+	if _holder:
+		_holder.modulate.a = 0.0
+		var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		t.tween_property(_holder, "modulate:a", 1.0, 0.45)
+		t.tween_property(_holder, "offset_left", 16.0, 0.45).from(-44.0)
+		t.tween_property(_holder, "offset_right", 16.0 + PANEL_W, 0.45).from(-44.0 + PANEL_W)
+	if _hint:
+		_hint.modulate.a = 1.0
+		var th := create_tween()
+		th.tween_interval(6.0)
+		th.tween_property(_hint, "modulate:a", 0.0, 1.5)
+	if _play_pulse:
+		_play_pulse.kill()
+	if _play_btn:
+		_play_pulse = create_tween().set_loops()
+		_play_pulse.tween_property(_play_btn, "scale", Vector2(1.035, 1.035), 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_play_pulse.tween_property(_play_btn, "scale", Vector2.ONE, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _round_btn(txt: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.custom_minimum_size = Vector2(76, 76)
+	b.custom_minimum_size = Vector2(80, 80)
 	b.add_theme_font_size_override("font_size", 30)
+	b.add_theme_stylebox_override("normal", _grad_box(Color(0.2, 0.23, 0.36, 0.9), Color(0.08, 0.1, 0.19, 0.9), 24, Color(1.0, 0.8, 0.3, 0.55), 2.0))
 	b.pressed.connect(func():
 		_play_click()
 		cb.call())
@@ -280,7 +531,10 @@ func _refresh_vehicle_view() -> void:
 	if _show == null or _name_lbl == null:
 		return
 	var m := _selected()
-	_name_lbl.text = "%s\n%s" % [VehicleDefs.en_name(m), m["name"]]
+	var new_txt := "%s\n%s" % [VehicleDefs.en_name(m), m["name"]]
+	if _name_lbl.text != new_txt:
+		_name_lbl.text = new_txt
+		_pop_name()
 	_show.set_vehicle(m, SaveData.look_for(m["id"]), VehicleDefs.DRIVERS[int(SaveData.data["driver"])])
 
 
@@ -324,6 +578,10 @@ func _build_page() -> void:
 		"settings": _page_settings()
 	if keep > 0 and _scroll:
 		_restore_scroll.call_deferred(keep)
+	_juice(_page)
+	if keep == 0:
+		_page.modulate.a = 0.0
+		create_tween().tween_property(_page, "modulate:a", 1.0, 0.22)
 
 
 func _restore_scroll(v: int) -> void:
@@ -338,7 +596,12 @@ func _head(en: String, ar: String) -> Label:
 	l.text = "%s   |   %s" % [en, ar]
 	l.add_theme_color_override("font_color", YELLOW)
 	l.add_theme_font_size_override("font_size", 22)
+	l.clip_text = true
 	_page.add_child(l)
+	var ul := ColorRect.new()
+	ul.color = Color(1.0, 0.78, 0.25, 0.45)
+	ul.custom_minimum_size = Vector2(0, 2)
+	_page.add_child(ul)
 	return l
 
 
@@ -386,6 +649,8 @@ func _cycle_row(en: String, ar: String, options: Array, current: int, on_change:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 58)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_size_override("font_size", 18)
 	var idx := [current]
 	var upd := func(): b.text = "%s | %s:   %s ▸" % [en, ar, options[idx[0]]]
 	upd.call()
@@ -401,6 +666,8 @@ func _toggle_row(en: String, ar: String, value: bool, on_change: Callable) -> vo
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 58)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_size_override("font_size", 18)
 	var st := [value]
 	var upd := func(): b.text = "%s | %s:   %s" % [en, ar, "ON ✔" if st[0] else "OFF ✘"]
 	upd.call()

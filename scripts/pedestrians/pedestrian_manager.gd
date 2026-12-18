@@ -41,6 +41,7 @@ var peds: Array[Ped] = []
 var hits := 0
 
 var _blocks: Array[Vector3] = []
+var _bsc: Array[float] = []                    # per block: sidewalk loop scale (satellite city blocks are bigger than the main city ones)
 var _loops: Array = []                       # per lane: PackedVector2Array of loop vertices (relative to block centre)
 var _cums: Array = []
 var _lens: Array[float] = []
@@ -53,14 +54,11 @@ func setup(city_node: CityGenerator, camera: Camera3D, getter: Callable) -> void
 	city = city_node
 	cam = camera
 	player_getter = getter
-	var n := city.line_c.size()
-	for bj in n - 1:
-		for bi in n - 1:
-			var x0: float = city.line_c[bi] + city.line_w[bi] * 0.5
-			var x1: float = city.line_c[bi + 1] - city.line_w[bi + 1] * 0.5
-			var z0: float = city.line_c[bj] + city.line_w[bj] * 0.5
-			var z1: float = city.line_c[bj + 1] - city.line_w[bj + 1] * 0.5
-			_blocks.append(Vector3((x0 + x1) * 0.5, 0.0, (z0 + z1) * 0.5))
+	for dist in city.districts:
+		var sc: float = (float(dist["half"]) - 0.55) / LANES[1]
+		for b in dist["blocks"]:
+			_blocks.append(b)
+			_bsc.append(sc)
 	for lane in LANES.size():
 		var h: float = LANES[lane]
 		var c := CHAMFER
@@ -141,15 +139,20 @@ func _loop_point(lane: int, u: float) -> Array:
 
 func _place(p: Ped, initial: bool) -> void:
 	var pp := _player_pos()
+	var near: Array[int] = []
+	for bi in _blocks.size():
+		var b := _blocks[bi]
+		if Vector2(b.x - pp.x, b.z - pp.z).length() < 190.0 + 45.0:
+			near.append(bi)
 	for attempt in 30:
-		var bi := randi() % _blocks.size()
+		if near.is_empty():
+			break
+		var bi: int = near[randi() % near.size()]
 		var bc := _blocks[bi]
-		if Vector2(bc.x - pp.x, bc.z - pp.z).length() > 190.0:
-			continue
 		var lane := randi() % LANES.size()
 		var u := randf() * _lens[lane]
 		var lp: Array = _loop_point(lane, u)
-		var q2: Vector2 = lp[0]
+		var q2: Vector2 = (lp[0] as Vector2) * _bsc[bi]
 		var q := Vector3(bc.x + q2.x, GameConfig.CURB_H, bc.z + q2.y)
 		var dist := Vector2(q.x - pp.x, q.z - pp.z).length()
 		if initial:
@@ -175,7 +178,7 @@ func _place(p: Ped, initial: bool) -> void:
 func _update_pose(p: Ped, dt: float, snap: bool) -> void:
 	var bc := _blocks[p.block]
 	var lp: Array = _loop_point(p.lane, p.u)
-	var q2: Vector2 = lp[0]
+	var q2: Vector2 = (lp[0] as Vector2) * _bsc[p.block]
 	var tang: Vector2 = lp[1]
 	var d := Vector3(tang.x, 0, tang.y) * p.dir
 	var target_yaw := atan2(-d.x, -d.z)

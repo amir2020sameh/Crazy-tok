@@ -23,10 +23,10 @@ const ROAD_STUB := 220.0             # roads keep going this far beyond the city
 const BASE_TOP_SPEED := 16.5         # m/s (~60 km/h) for a 1.0 speed multiplier - a medium, city-friendly top speed (was 24 m/s = 86 km/h)
 
 # --- Stage 2: living city ---
-const TRAFFIC_COUNT := 16            # AI vehicles alive at once (they are recycled around the player). Lower on weak phones.
+const TRAFFIC_COUNT := 30            # AI vehicles alive at once (they are recycled around the player). Lower on weak phones.
 const TRAFFIC_LANE_SPEED := 11.0     # m/s (~40 km/h) cruising speed of a normal car in the city
 const TRAFFIC_LIGHTS := true         # traffic lights on the inner junctions
-const PED_COUNT := 70                # pedestrians alive at once (recycled around the player)
+const PED_COUNT := 120                # pedestrians alive at once (recycled around the player)
 const PEDESTRIANS_REACT := true      # a pedestrian hit by the player stumbles, falls and gets up again (no gore)
 
 # --- Stage 3: day / night + radio ---
@@ -56,8 +56,8 @@ const PASSENGERS_ON := true
 # --- chosen in the start menu (Settings page), see SaveData ---
 static func traffic_count() -> int:
 	var i := 0 if SaveData.safe_level() > 0 else clampi(int(SaveData.setting("traffic")), 0, 2)
-	return [8, TRAFFIC_COUNT, 36][i]
+	return [10, TRAFFIC_COUNT, 52][i]
 
 static func ped_count() -> int:
 	var i := 0 if SaveData.safe_level() > 0 else clampi(int(SaveData.setting("peds")), 0, 2)
-	return [30, PED_COUNT, 120][i]
+	return [40, PED_COUNT, 200][i]

@@ -21,17 +21,14 @@ func build(road_net: RoadNetwork) -> void:
 	var y0 := GameConfig.CURB_H
 	var dark := Color(0.10, 0.10, 0.11)
 	var metal := Color(0.22, 0.24, 0.26)
-	for i in net.n:
-		for j in net.n:
-			var p := Vector2i(i, j)
-			if not net.is_signalised(p):
-				continue
+	for p in net.signal_nodes:
+		if true:
 			var c := net.node_pos(p)
 			for d in 4:
 				var f: Vector3 = RoadNetwork.DIRS[d]
 				var r := net.right_of(d)
-				var w_along: float = net.line_w[i] if d % 2 == 0 else net.line_w[j]
-				var w_lat: float = net.line_w[j] if d % 2 == 0 else net.line_w[i]
+				var w_along: float = RoadNetwork.W
+				var w_lat: float = RoadNetwork.W
 				var base := c - f * (w_along * 0.5 + 0.8) + r * (w_lat * 0.5 + 0.8)
 				base.y = y0
 				housing.cylinder(base, 0.07, 0.07, 4.2, 6, metal)

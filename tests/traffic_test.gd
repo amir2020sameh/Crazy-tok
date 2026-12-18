@@ -35,6 +35,8 @@ func _initialize() -> void:
 
 func _process(_dt: float) -> bool:
 	frames += 1
+	if frames == 5:
+		main._on_play()
 	if main.traffic == null or main.peds == null or not main.ready_to_drive:
 		if frames > 3000:
 			print("FAIL: game never became ready")

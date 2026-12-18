@@ -18,6 +18,7 @@ var HW := 12.0
 var org := Vector3.ZERO                    # origin of the frame currently being built (0 for the main highways)
 var road_body: StaticBody3D
 var mb_pave := MeshBuilder.new()
+var cur_blocks: Array[Vector3] = []
 var mb_big := MeshBuilder.new()      # pyramids / sphinx / temples (always visible - huge)
 var mb_town := MeshBuilder.new()     # town buildings (range limited)
 var mb_lh := MeshBuilder.new()       # lantern (emissive)
@@ -411,6 +412,7 @@ func _plaza(d: Vector3, t0: float) -> void:
 	mb_big.cylinder(c, 8.0, 8.0, 0.35, 18, _l(Color("a09a8c")))
 	mb_big.cylinder(c + Vector3(0, 0.35, 0), 7.2, 7.2, 0.05, 18, _l(Color("5b8a4a")))
 	_obelisk_at(c + Vector3(0, 0.4, 0), 14.0)
+	_station(d, t0)
 	var cs := CollisionShape3D.new()
 	var cy := CylinderShape3D.new()
 	cy.radius = 7.5
@@ -419,6 +421,45 @@ func _plaza(d: Vector3, t0: float) -> void:
 	cs.position = c + Vector3(0, 0.5, 0)
 	body.add_child(cs)
 
+
+
+func _seg_t(d: Vector3, t0: float, t1: float, s: float) -> void:
+	var a := _P(d, t0, s)
+	var b := _P(d, t1, s)
+	if absf(d.x) > 0.5:
+		city.road_segs.append({"h": true, "c": a.z, "a": minf(a.x, b.x), "b": maxf(a.x, b.x)})
+	else:
+		city.road_segs.append({"h": false, "c": a.x, "a": minf(a.z, b.z), "b": maxf(a.z, b.z)})
+
+
+func _seg_s(d: Vector3, t: float, s0: float, s1: float) -> void:
+	var a := _P(d, t, s0)
+	var b := _P(d, t, s1)
+	if absf(d.x) > 0.5:
+		city.road_segs.append({"h": false, "c": a.x, "a": minf(a.z, b.z), "b": maxf(a.z, b.z)})
+	else:
+		city.road_segs.append({"h": true, "c": a.z, "a": minf(a.x, b.x), "b": maxf(a.x, b.x)})
+
+
+## Small gas station on the turn-around plaza (right-hand side as you arrive) - refuels like the ones in the main city.
+func _station(d: Vector3, t0: float) -> void:
+	var ta := t0 + 13.0
+	var tb := t0 + 25.0
+	var red := Color("c0392b")
+	_ob(mb_big, d, (ta + tb) * 0.5, 7.5, 4.6, Vector3(tb - ta + 2.0, 0.5, 11.0), 0.0, Color("f2f2f0"))
+	_ob(mb_big, d, (ta + tb) * 0.5, 7.5, 5.1, Vector3(tb - ta + 2.0, 0.25, 11.2), 0.0, red)
+	for tt: float in [ta, tb]:
+		_ob(mb_big, d, tt, 12.2, 0.0, Vector3(0.5, 4.6, 0.5), 0.0, Color("c8c8c8"))
+	_ob(mb_big, d, (ta + tb) * 0.5, 10.6, GameConfig.CURB_H, Vector3(tb - ta, 0.25, 2.0), 0.0, Color("8a8a8a"), true)
+	for k in 2:
+		_ob(mb_big, d, ta + 3.0 + k * 6.0, 10.6, GameConfig.CURB_H + 0.25, Vector3(0.9, 1.5, 0.6), 0.0, red)
+	var a := _P(d, ta - 1.0, 2.6)
+	var b := _P(d, tb + 1.0, 10.0)
+	var tw := _P(d, ta + 3.0, 6.7, 0.45)
+	city.extra_stations.append({
+		"pos": _P(d, (ta + tb) * 0.5, 6.7, 0.45),
+		"zone": Rect2(Vector2(minf(a.x, b.x), minf(a.z, b.z)), Vector2(absf(a.x - b.x), absf(a.z - b.z))),
+		"tow_pos": tw, "tow_yaw": atan2(-d.x, -d.z) + PI})
 
 
 # ---- roads, city grids, branch highways ----------------------------------------------------------------------------
@@ -488,6 +529,7 @@ func _bld(d: Vector3, tc: float, sc: float, wt: float, ws: float, out_axis: int,
 ## Fill one block rectangle with perimeter buildings around a palm courtyard.
 func _block(d: Vector3, ta: float, tb: float, sa: float, sb: float, style: int, pal: Array) -> void:
 	_platform(d, ta, tb, sa, sb)
+	cur_blocks.append(_P(d, (ta + tb) * 0.5, (sa + sb) * 0.5))
 	var inset := 4.0
 	var depth := 16.0
 	for e in 2:                                   # strips along t at both s edges
@@ -513,6 +555,7 @@ func _block(d: Vector3, ta: float, tb: float, sa: float, sb: float, style: int, 
 ## parallel streets at s = +-110, zebra crossings and junctions.  Everything is vertex-coloured and merged.
 func _city_grid(d: Vector3, t0: float, style: int, nm: String, en: String, ar: String) -> void:
 	mb_town = MeshBuilder.new()
+	cur_blocks = []
 	var pal: Array
 	match style:
 		0: pal = [Color("d9b98a"), Color("e8d3a2"), Color("c9a07a"), Color("ddc9a0"), Color("b99a74")]
@@ -534,6 +577,12 @@ func _city_grid(d: Vector3, t0: float, style: int, nm: String, en: String, ar: S
 	for k in 3:                                   # blocks: 3 columns x 2 rows
 		for j in 2:
 			_block(d, tcs[k] + 12.0, tcs[k + 1] - 12.0, ss[j] + 12.0, ss[j + 1] - 12.0, style, pal)
+	# driveable centre lines (traffic + passengers): the two side streets and the four cross streets
+	for sp: float in [-110.0, 110.0]:
+		_seg_t(d, tcs[0], tcs[3], sp)
+	for k in 4:
+		_seg_s(d, tcs[k], -110.0, 110.0)
+	city.districts.append({"name": nm, "ar": ar, "blocks": cur_blocks.duplicate(), "half": 43.0})
 	_minaret(d, tcs[1] + 40.0, 57.0)
 	_gantry(d, t0 - 14.0, en, ar)
 	_mesh_node("City_" + nm, mb_town, city.mat_prop, 900.0)
@@ -570,6 +619,7 @@ func _branch(pd: Vector3, sgn: float, tc: float, key: String) -> void:
 	org = org2
 	var BR := GameConfig.BRANCH_LEN
 	_rq(d2, 0.0, BR, -HW, HW, false, false)
+	_seg_t(d2, -12.0, BR + GameConfig.TOWN_LEN + 36.0 + 8.0, 0.0)
 	_rails(d2, 4.0, BR - 8.0)
 	var names := {
 		"portsaid": ["PORT SAID", "بورسعيد", 2], "sharm": ["SHARM EL SHEIKH", "شرم الشيخ", 3],

@@ -37,6 +37,13 @@ var _beacon: MeshInstance3D
 var _beacon_mat: StandardMaterial3D
 var _figure: MeshInstance3D
 var _blocks: Array[Vector3] = []
+var _bd: Array[int] = []                 # district index of every block
+var _bh: Array[float] = []               # platform half size of every block
+var districts: Array = []
+var dest_name := ""
+var intercity := false
+var pickup_district := 0
+var dest_district := 0
 var _sfx := {}
 var _refuelling := false
 var _refuel_l := 0.0
@@ -51,14 +58,13 @@ func setup(city_node: CityGenerator, camera: Camera3D, getter: Callable, hud_nod
 	vehicle_getter = getter
 	hud = hud_node
 	stations = GasStation.build(city, world_parent)
-	var n := city.line_c.size()
-	for bj in n - 1:
-		for bi in n - 1:
-			var x0: float = city.line_c[bi] + city.line_w[bi] * 0.5
-			var x1: float = city.line_c[bi + 1] - city.line_w[bi + 1] * 0.5
-			var z0: float = city.line_c[bj] + city.line_w[bj] * 0.5
-			var z1: float = city.line_c[bj + 1] - city.line_w[bj + 1] * 0.5
-			_blocks.append(Vector3((x0 + x1) * 0.5, 0.0, (z0 + z1) * 0.5))
+	stations.append_array(city.extra_stations)
+	districts = city.districts
+	for di in districts.size():
+		for b in districts[di]["blocks"]:
+			_blocks.append(b)
+			_bd.append(di)
+			_bh.append(float(districts[di]["half"]))
 	# beacon (a tall translucent light column) + the waiting passenger
 	_beacon_mat = StandardMaterial3D.new()
 	_beacon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -218,51 +224,66 @@ func _tow(v: ArcadeVehicle) -> void:
 
 
 # ---- passengers ------------------------------------------------------------------------------------------
-func _sidewalk_spot(from: Vector3, dmin: float, dmax: float) -> Vector3:
-	var h: float = PedestrianManager.LANES[1]
-	for attempt in 60:
-		var bc: Vector3 = _blocks[randi() % _blocks.size()]
-		var side := randi() % 4
-		var t := randf_range(-17.0, 17.0)
-		var p: Vector3
-		match side:
-			0: p = bc + Vector3(t, 0, -h)
-			1: p = bc + Vector3(t, 0, h)
-			2: p = bc + Vector3(-h, 0, t)
-			_: p = bc + Vector3(h, 0, t)
-		p.y = GameConfig.CURB_H
+## A point on the pavement of block `bi` (a random side, away from the corners).
+func _spot_on(bi: int) -> Vector3:
+	var bc := _blocks[bi]
+	var h := _bh[bi] - 0.55
+	var span := _bh[bi] - 18.0
+	var side := randi() % 4
+	var t := randf_range(-span, span)
+	var p: Vector3
+	match side:
+		0: p = bc + Vector3(t, 0, -h)
+		1: p = bc + Vector3(t, 0, h)
+		2: p = bc + Vector3(-h, 0, t)
+		_: p = bc + Vector3(h, 0, t)
+	p.y = GameConfig.CURB_H
+	return p
+
+
+## Random pavement spot between dmin and dmax from `from`.  `only` = restrict to one district (-1 = any); `except` = exclude one.
+## If nothing fits the distance window, the closest suitable block wins (so a passenger always exists, even out on the highway).
+func _sidewalk_spot(from: Vector3, dmin: float, dmax: float, only: int = -1, except: int = -1) -> Array:
+	var ok: Array[int] = []
+	for bi in _blocks.size():
+		if (only >= 0 and _bd[bi] != only) or (except >= 0 and _bd[bi] == except):
+			continue
+		ok.append(bi)
+	if ok.is_empty():
+		ok.append(0)
+	for attempt in 80:
+		var bi: int = ok[randi() % ok.size()]
+		var p := _spot_on(bi)
 		var d := Vector2(p.x - from.x, p.z - from.z).length()
 		if d >= dmin and d <= dmax:
-			return p
-	return from + Vector3(120, 0, 0)
+			return [p, bi]
+	var best: int = ok[0]
+	var bd := 1e12
+	for bi in ok:
+		var d := Vector2(_blocks[bi].x - from.x, _blocks[bi].z - from.z).length()
+		if d < bd and d > dmin * 0.5:
+			bd = d
+			best = bi
+	return [_spot_on(best), best]
 
 
 func _spawn_passenger(v: ArcadeVehicle) -> void:
-	pickup_pos = _sidewalk_spot(v.global_position, 90.0, 300.0)
+	var sp := _sidewalk_spot(v.global_position, 90.0, 300.0)
+	pickup_pos = sp[0]
+	pickup_district = _bd[int(sp[1])]
 	state = WAIT_PICKUP
 	_hold = 0.0
 	# the waiting figure faces the road
 	var kind := randi() % 3
 	_figure.mesh = PedestrianMeshes.build(kind, PedestrianMeshes.SKIN[randi() % PedestrianMeshes.SKIN.size()])
-	var bc := _nearest_block(pickup_pos)
+	var bc := _blocks[int(sp[1])]
 	var out := (pickup_pos - bc)
 	out.y = 0.0
 	var yaw := atan2(-out.x, -out.z)
 	_figure.global_transform = Transform3D(Basis(Vector3.UP, yaw), pickup_pos)
 	_figure.visible = true
 	_show_beacon(pickup_pos, Color(1.0, 0.85, 0.2, 0.28))
-	toast("A passenger is waiting!", Color(1.0, 0.9, 0.4))
-
-
-func _nearest_block(p: Vector3) -> Vector3:
-	var best := _blocks[0]
-	var bd := 1e9
-	for b in _blocks:
-		var d := Vector2(b.x - p.x, b.z - p.z).length()
-		if d < bd:
-			bd = d
-			best = b
-	return best
+	toast("A passenger is waiting in %s  |  %s" % [districts[pickup_district]["name"], districts[pickup_district]["ar"]], Color(1.0, 0.9, 0.4))
 
 
 func _show_beacon(p: Vector3, col: Color) -> void:
@@ -302,10 +323,38 @@ func _update_passenger(v: ArcadeVehicle, dt: float, spd: float, pos: Vector3) ->
 
 
 func _pickup(v: ArcadeVehicle) -> void:
-	dest_pos = _sidewalk_spot(pickup_pos, 180.0, 520.0)
-	trip_dist = Vector2(dest_pos.x - pickup_pos.x, dest_pos.z - pickup_pos.z).length()
+	intercity = districts.size() > 1 and randf() < 0.45
+	var sp: Array
+	if intercity:
+		# another city: the nearer ones are more likely
+		var wts: Array[float] = []
+		var total := 0.0
+		for di in districts.size():
+			var w := 0.0
+			if di != pickup_district:
+				var c: Vector3 = (districts[di]["blocks"] as Array)[0]
+				w = 1.0 / (1.0 + Vector2(c.x - pickup_pos.x, c.z - pickup_pos.z).length() / 900.0)
+			wts.append(w)
+			total += w
+		var pick := randf() * total
+		var tgt := 0
+		for di in wts.size():
+			pick -= wts[di]
+			if pick <= 0.0 and wts[di] > 0.0:
+				tgt = di
+				break
+		sp = _sidewalk_spot(pickup_pos, 0.0, 1.0e9, tgt)
+	else:
+		sp = _sidewalk_spot(pickup_pos, 180.0, 520.0, pickup_district)
+	dest_pos = sp[0]
+	dest_district = _bd[int(sp[1])]
+	intercity = dest_district != pickup_district
+	var d2 := Vector2(dest_pos.x - pickup_pos.x, dest_pos.z - pickup_pos.z)
+	trip_dist = (absf(d2.x) + absf(d2.y)) * 0.95 if intercity else d2.length()
+	dest_name = String(districts[dest_district]["name"])
 	var extra: float = float(v.driver["extra_time"])
-	allowed = trip_dist / GameConfig.TRIP_SPEED_ALLOWANCE + GameConfig.TRIP_EXTRA_SECONDS + extra
+	var speed_allow := GameConfig.TRIP_SPEED_ALLOWANCE + (1.2 if intercity else 0.0)
+	allowed = trip_dist / speed_allow + GameConfig.TRIP_EXTRA_SECONDS + extra + (20.0 if intercity else 0.0)
 	time_left = allowed
 	ride_hits = 0
 	_hold = 0.0
@@ -314,11 +363,14 @@ func _pickup(v: ArcadeVehicle) -> void:
 	_figure.visible = false
 	_show_beacon(dest_pos, Color(0.3, 1.0, 0.45, 0.28))
 	_play("pickup")
-	toast("Passenger on board - take him to the green marker", Color(0.7, 1.0, 0.7))
+	if intercity:
+		toast("Long trip to %s  |  %s   ~%d EGP" % [dest_name, districts[dest_district]["ar"], int(round(fare_estimate()))], Color(0.7, 1.0, 0.7))
+	else:
+		toast("Passenger on board - take him to the green marker", Color(0.7, 1.0, 0.7))
 
 
 func fare_estimate() -> float:
-	return GameConfig.FARE_BASE + GameConfig.FARE_PER_M * trip_dist
+	return GameConfig.FARE_BASE + GameConfig.FARE_PER_M * trip_dist * (1.35 if intercity else 1.0)
 
 
 func _dropoff(v: ArcadeVehicle) -> void:
@@ -400,7 +452,7 @@ func _update_hud(pos: Vector3) -> void:
 			hud.mission_sub = "Stop next to him"
 		ONBOARD:
 			var tl := maxf(time_left, 0.0)
-			hud.mission_title = "Drop-off   ~%d EGP" % int(round(fare_estimate()))
+			hud.mission_title = ("To %s   ~%d EGP" % [dest_name, int(round(fare_estimate()))]) if intercity else ("Drop-off   ~%d EGP" % int(round(fare_estimate())))
 			hud.mission_sub = "%d:%02d%s" % [int(tl) / 60, int(tl) % 60, "  LATE" if time_left < 0.0 else ""]
 			hud.mission_late = time_left < 0.0
 		_:
