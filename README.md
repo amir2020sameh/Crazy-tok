@@ -223,3 +223,15 @@ Night-time Egyptian showroom (stars, moon, pyramids + palms on the horizon, sway
 the car "breathes" on its suspension, a flash ring when you swap vehicles), glass panels with gradient buttons, sheen + pulse on PLAY,
 hover / press pop on every button, staggered intro. Files: `scripts/ui/start_menu.gd`, `scripts/ui/showroom.gd`,
 `shaders/menu_overlay.gdshader`, `shaders/shine.gdshader`, `shaders/beam.gdshader`.
+
+
+## Passenger services by vehicle (v13)
+| Vehicle | Seats | Job |
+|---|---|---|
+| Tuk-tuk (ape / classic / koko) | groups of 1-3 | inside the city; ~20 % of trips go out of town (tuk-tuks never take intercity trips) |
+| Taxi (white) / pickup | groups of 1-4 / 1-2 | street hail, inside a city or between cities |
+| Sedan / hatchback / Fiat / SUV ("malaky") | 4 / 3 / 3 / 4 | ride-hailing app "Yalla Ride": a request card with the rider, rating, price and surge; accept, counter (+15 % / +30 %, inDrive style) or decline; star rating after the ride |
+| Microbus | 14 | terminal (mawqef) -> pick a line: city line with 3 stops, or a line to another city; tickets per passenger |
+| Bus | 40 | same as the microbus, bigger |
+Code: `scripts/data/service_defs.gd` (roles / seats / prices), `scripts/game/transit.gd` (terminals, bus stops, waiting crowds),
+`scripts/ui/service_card.gd` (touch / keyboard card: 1-5, Y/N), `scripts/game/gameplay.gd` (all the flows). Test: `tests/service_test.gd`.

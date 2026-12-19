@@ -582,7 +582,7 @@ func _city_grid(d: Vector3, t0: float, style: int, nm: String, en: String, ar: S
 		_seg_t(d, tcs[0], tcs[3], sp)
 	for k in 4:
 		_seg_s(d, tcs[k], -110.0, 110.0)
-	city.districts.append({"name": nm, "ar": ar, "blocks": cur_blocks.duplicate(), "half": 43.0})
+	city.districts.append({"name": nm, "ar": ar, "blocks": cur_blocks.duplicate(), "half": 43.0, "outs": [{"pos": _P(d, t0 - 14.0, 0.0), "dir": -d}]})
 	_minaret(d, tcs[1] + 40.0, 57.0)
 	_gantry(d, t0 - 14.0, en, ar)
 	_mesh_node("City_" + nm, mb_town, city.mat_prop, 900.0)

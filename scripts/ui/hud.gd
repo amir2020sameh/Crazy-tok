@@ -24,6 +24,10 @@ var arrow_color := Color(1, 0.85, 0.2)
 var mission_title := ""
 var mission_sub := ""
 var mission_late := false
+var pax := 0                             # people on board / seats (set by Gameplay; pax_cap 0 = hidden)
+var pax_cap := 0
+var rating := 0.0                        # ride-hailing star rating (0 = hidden)
+var role_text := ""
 var _toasts: Array = []                  # [text, colour, time left]
 var _font: Font
 
@@ -116,6 +120,16 @@ func _draw_game() -> void:
 		draw_rect(bar.grow(3), Color(1, 0.2, 0.1, 0.9), false, 2.0)
 	_outlined("FUEL  " + fuel_text, Vector2(18, 128), 20, Color(1, 1, 1, 0.95))
 	_outlined("%d EGP" % int(round(money)), Vector2(18, 158), 28, Color(1.0, 0.92, 0.5))
+	if role_text != "":
+		_outlined(role_text, Vector2(18, 190), 19, Color(0.75, 0.9, 1.0, 0.95))
+	if pax_cap > 0:
+		var seats_txt := "PASSENGERS  %d / %d" % [pax, pax_cap]
+		_outlined(seats_txt, Vector2(18, 216), 20, Color(1, 1, 1, 0.95))
+		var pb := Rect2(18, 244, 170, 12)
+		draw_rect(pb.grow(3), Color(0, 0, 0, 0.55), true)
+		draw_rect(Rect2(pb.position, Vector2(pb.size.x * clampf(float(pax) / float(pax_cap), 0.0, 1.0), pb.size.y)), Color(0.35, 0.8, 1.0), true)
+	if rating > 0.0:
+		_outlined("★ %.2f" % rating, Vector2(18, 268), 22, Color(1.0, 0.85, 0.3))
 	if refuelling:
 		_centered("Refuelling...", size.y * 0.38, 38, Color(0.6, 0.9, 1.0))
 	# mission banner + arrow (top centre, below the radio banner)
@@ -130,7 +144,7 @@ func _draw_game() -> void:
 		for i in pts.size():
 			pts[i] = c + pts[i].rotated(rot)
 		draw_colored_polygon(pts, arrow_color)
-		var dtxt := "%d m" % int(arrow_dist)
+		var dtxt := ("%.1f km" % (arrow_dist / 1000.0)) if arrow_dist >= 1000.0 else ("%d m" % int(arrow_dist))
 		_centered(dtxt, 270, 22, Color(1, 1, 1, 0.95))
 	# toasts
 	var y := size.y * 0.47

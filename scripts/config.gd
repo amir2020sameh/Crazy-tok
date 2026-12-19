@@ -51,6 +51,9 @@ const TRIP_EXTRA_SECONDS := 25.0     # + driver extra_time
 const CRASH_PENALTY := 2.0           # EGP deducted from the fare for every hard bump during the ride
 const TOW_COST := 30.0               # EGP, when you run dry and nobody helps you
 const PASSENGERS_ON := true
+const HAIL_APP_NAME := "Yalla Ride"       # the in-game ride-hailing app used by private cars (sedan / hatchback / Fiat / SUV)
+const HAIL_APP_NAME_AR := "يلا رايد"
+const INTERCITY_BUS_SPEED := 11.0          # m/s used for the schedule of a bus / microbus line between cities
 
 
 # --- chosen in the start menu (Settings page), see SaveData ---

@@ -165,7 +165,10 @@ func _register_main_roads() -> void:
 	for bj in n - 1:
 		for bi in n - 1:
 			blocks.append(Vector3((line_c[bi] + line_c[bi + 1]) * 0.5, 0.0, (line_c[bj] + line_c[bj + 1]) * 0.5))
-	districts.append({"name": "Cairo", "ar": "القاهرة", "blocks": blocks, "half": PLAT_HALF})
+	var outs: Array = []
+	for dv: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		outs.append({"pos": dv * city_half, "dir": dv})
+	districts.append({"name": "Cairo", "ar": "القاهرة", "blocks": blocks, "half": PLAT_HALF, "outs": outs})
 
 
 func _static_box(parent: Node, center: Vector3, size: Vector3) -> void:
